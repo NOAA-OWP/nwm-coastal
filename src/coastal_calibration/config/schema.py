@@ -208,6 +208,8 @@ class PathConfig:
             self.nwm_dir = Path(self.nwm_dir).expanduser().resolve()
         if self.tidal_atlas_dir is not None:
             self.tidal_atlas_dir = Path(self.tidal_atlas_dir).expanduser().resolve()
+        if self.skill_assessment_dir is not None:
+            self.skill_assessment_dir = Path(self.skill_assessment_dir).expanduser()
 
     @property
     def parm_nwm(self) -> Path:
@@ -443,6 +445,8 @@ class SchismModelConfig(ModelConfig):
     single_output_file: bool = False
     run_param_overrides: dict[str, Any] = field(default_factory=dict)
     runtime_env: dict[str, str] = field(default_factory=dict)
+    # Directory containing the original SCHISM model setup before being subsetted
+    schism_domain: Path | None = None
 
     def __post_init__(self) -> None:
         if self.prebuilt_dir is not None:
@@ -468,6 +472,8 @@ class SchismModelConfig(ModelConfig):
                     self.prebuilt_dir / "param.nml", self.include_noaa_gages
                 )
             self.nscribes = detected if detected and detected > 0 else 2
+        if self.schism_domain is not None:
+            self.schism_domain = Path(self.schism_domain).expanduser().resolve()
 
     @property
     def model_name(self) -> str:  # noqa: D102
@@ -540,11 +546,11 @@ class SchismModelConfig(ModelConfig):
     def stage_order(self) -> list[str]:  # noqa: D102
         return [
             "download",
+            "schism_params",
+            "schism_obs",
             "schism_forcing_prep",
             "schism_forcing",
             "schism_sflux",
-            "schism_params",
-            "schism_obs",
             "schism_boundary",
             "schism_discharge",
             "schism_prep",
