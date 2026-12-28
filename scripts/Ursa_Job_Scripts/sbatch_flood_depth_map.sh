@@ -38,3 +38,43 @@ OUTPUT_PNG="${SFINCS_MODEL_DIR}/flood_depth_max.png"
 
 ## Move to the project root directory
 cd "$nwm_coastal_dir"
+
+# Export environmental variables
+export SFINCS_CONFIG MODEL_DIR DEM OUTPUT_TIF OUTPUT_PNG TITLE
+
+
+echo "SFINCS Config : $SFINCS_CONFIG"
+echo "SFINCS Model Dir     : $SFINCS_MODEL_DIR"
+echo "SFINCS DEM           : $SFINCS_DEM"
+echo "Output TIF    : $OUTPUT_TIF"
+echo "Output PNG    : $OUTPUT_PNG"
+
+EXTRA_ARGS=()
+[[ -n "$SFINCS_MODEL_DIR" ]] && EXTRA_ARGS+=(--model-root "$SFINCS_MODEL_DIR")
+[[ -n "$SFINCS_DEM" ]]       && EXTRA_ARGS+=(--dem-path "$SFINCS_DEM")
+[[ -n "$TITLE" ]]     && EXTRA_ARGS+=(--title "$TITLE")
+
+# Run the flood depth map post-processing script
+pixi run --frozen -e hpc python /scratch3/NCEPDEV/ohd/Jason.Ducker/nwm-coastal/scripts/generate_flood_depth_map.py \
+  --sfincs-config "$SFINCS_CONFIG" \
+  --output-tif "$OUTPUT_TIF" \
+  --output-png "$OUTPUT_PNG" \
+  "${EXTRA_ARGS[@]}"
+
+exit 0
+
+
+
+
+
+##### Options below explained.
+## -N, --nodes=<minnodes[-maxnodes]>
+##     Request that a minimum of minnodes nodes be allocated to this job.
+##     Number of nodes on which to run (uppercase).
+## -n, --ntasks=<number>
+##     Total number of tasks to run (lowercase).
+## -c, --cpus-per-task=<ncpus>
+##     Request that ncpus be allocated per process. Number of cpus per task.
+## --cores-per-socket=<cores>
+##     Restrict  node  selection to nodes with at least the specified
+##     number of cores per socket.
