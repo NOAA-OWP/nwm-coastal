@@ -335,6 +335,46 @@ def regrid_estofs(
                     unmapped_action=ESMF.UnmappedAction.IGNORE,
                 )
                 nearest = Regridder(
+                    field_in,
+                    field_fallback,
+                    method=ESMF.RegridMethod.NEAREST_STOD,
+                    unmapped_action=ESMF.UnmappedAction.IGNORE,
+                )
+
+                output = np.zeros((nt, len(bnd_lons)), dtype=np.float64)
+                for t_idx, t in enumerate(range(start, start + nt)):
+                    raw = f_in[vname][t]
+                    if raw.ndim == 3:
+                        raw = raw[0]
+                    local_crop = np.asarray(raw[r_min:r_max, c_min:c_max], dtype=np.float64)
+                    local_crop[local_crop >= 1e20] = 0.0
+                    local_crop[local_crop <= MISSING + 1.0] = 0.0
+                    local_crop[~np.isfinite(local_crop)] = 0.0
+
+                    field_in.data[...] = local_crop.T[x_lb:x_ub, y_lb:y_ub]
+                    field_out.data[...] = MISSING
+                    field_fallback.data[...] = MISSING
+
+                    bilinear(field_in, field_out)
+                    nearest(field_in, field_fallback)
+
+                    primary = np.asarray(field_out.data[...])
+                    backup = np.asarray(field_fallback.data[...])
+                    invalid = (primary <= MISSING + 1.0) | (primary >= 1e20) | ~np.isfinite(primary)
+                    primary[invalid] = backup[invalid]
+                    output[t_idx, o_lo:o_hi] = primary
+
+                bilinear.destroy()
+                nearest.destroy()
+                field_in.destroy()
+                field_out.destroy()
+                field_fallback.destroy()
+                src_grid.destroy()
+                locstream_out.destroy()
+
+        # -------------------------------------------------------------
+        # OPTION B: Unstructured Triangular Mesh (*.fields.cwl.nc)
+        # -------------------------------------------------------------
 
         bilinear.destroy()
         nearest.destroy()
