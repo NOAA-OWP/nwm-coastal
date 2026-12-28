@@ -102,14 +102,7 @@ def _regrid_timeseries_unstructured(
     nt: int,
     n_dst: int,
 ) -> NDArray[np.float64]:
-    """Run the BILINEAR + NEAREST_STOD per-timestep loop.
-
-    Returns the ``(nt, n_dst)`` output array filled in the local
-    boundary slice ``[o_lo:o_hi]``. Fill-valued source nodes are zeroed
-    pre-interpolation, then any destination point that ends up
-    fill-valued or non-finite from BILINEAR is back-filled from the
-    NEAREST_STOD result.
-    """
+    """Loop over timesteps for Option B (Unstructured Mesh)."""
     output = np.zeros((nt, n_dst))
     for t in range(start, start + nt):
         raw = f_in[regrid_field][t]
