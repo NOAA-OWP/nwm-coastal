@@ -77,7 +77,6 @@ def _determine_time_range(
 
     total_hours = length_hrs + 1
     fdate = datetime.strptime(cycle_date + cycle_time, "%Y%m%d%H%M")
-
     dt_h = int((fdate - estart).total_seconds() / 3600)
     start = forecast_start + dt_h
 
