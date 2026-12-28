@@ -518,3 +518,40 @@ def main() -> None:
     if obs_times.tz is not None:
         obs_times = obs_times.tz_convert("UTC").tz_localize(None)
 
+    station_records = []
+    for sid in station_ids:
+        obs_vals = np.asarray(obs_ds["water_level"].sel(station=sid).to_numpy(), dtype=float)
+        schism_aligned = _align_series_to_obs(schism_series[sid], obs_times)
+        sfincs_aligned = _align_series_to_obs(sfincs_series[sid], obs_times)
+
+        d_info = datum_map.get(sid)
+        st_name = (
+            getattr(d_info, "station_name", None)
+            or getattr(d_info, "name", None)
+            or f"Station {sid}"
+        )
+        station_records.append(
+            {
+                "station_id": sid,
+                "station_name": st_name,
+                "time": obs_times,
+                "obs": obs_vals,
+                "schism": schism_aligned,
+                "sfincs": sfincs_aligned,
+            }
+        )
+
+    event_title = args.event_label or (
+        f"TWL Skill Comparison ({args.schism_config.stem}): SCHISM vs. SFINCS"
+    )
+    skill_df = build_skill_comparison_table(
+        station_records,
+        out_dir=skill_assessment_output_dir,
+        event_label=event_title,
+    )
+    print("\n--- TWL Skill Summary ---")
+    print(skill_df.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+
+
+if __name__ == "__main__":
+    main()
