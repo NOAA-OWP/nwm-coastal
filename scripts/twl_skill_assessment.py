@@ -158,3 +158,43 @@ def compute_twl_metrics(
         peak_lag_hr = np.nan
 
     r = (
+        float(np.corrcoef(obs_v, sim_v)[0, 1])
+        if np.std(obs_v) > 0 and np.std(sim_v) > 0
+        else np.nan
+    )
+    denom = float(np.sum((obs_v - np.mean(obs_v)) ** 2))
+    nse = float(1.0 - np.sum(diff**2) / denom) if denom > 0 else np.nan
+
+    alpha = float(np.std(sim_v) / np.std(obs_v)) if np.std(obs_v) > 0 else np.nan
+    beta = float(np.mean(sim_v) / np.mean(obs_v)) if np.mean(obs_v) != 0 else np.nan
+    kge = (
+        float(
+            1.0 - np.sqrt((r - 1.0) ** 2 + (alpha - 1.0) ** 2 + (beta - 1.0) ** 2)
+        )
+        if np.isfinite(r) and np.isfinite(alpha) and np.isfinite(beta)
+        else np.nan
+    )
+
+    return {
+        "N": int(obs_v.size),
+        "RMSE (m)": rmse,
+        "MAE (m)": mae,
+        "Bias (m)": bias,
+        "Peak Error (m)": peak_err,
+        "Peak Lag (hr)": peak_lag_hr,
+        "R": r,
+        "NSE": nse,
+        "KGE": kge,
+    }
+
+
+def render_skill_table_figure(
+    df: pd.DataFrame,
+    out_path: Path,
+    title: str = "Total Water Level Skill Comparison: SCHISM vs. SFINCS",
+    dpi: int = 300,
+) -> None:
+    """Render a clean, poster-ready NOAA/OWP-styled comparison table PNG."""
+    display_cols = [
+        "Station ID",
+        "Station Name",
