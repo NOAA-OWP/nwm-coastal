@@ -270,21 +270,31 @@ def regrid_estofs(
                             nn_vals[~np.isfinite(nn_vals)] = 0.0
                             output[t_idx, o_lo:o_hi] = nn_vals
 
-        output = _regrid_timeseries(
-            f_in=f_in,
-            regrid_field=regrid_field,
-            src_keep_idx=src_keep_idx,
-            field_in=field_in,
-            field_out=field_out,
-            field_fallback=field_fallback,
-            bilinear=bilinear,
-            nearest=nearest,
-            o_lo=o_lo,
-            o_hi=o_hi,
-            start=start,
-            nt=nt,
-            n_dst=len(bnd_lons),
-        )
+            # -------------------------------------------------------------
+            # OPTION A2: Structured 2D Curvilinear Grid (GRIB2 / wgrib2)
+            # -------------------------------------------------------------
+            else:
+                if local_pet == 0:
+                    logger.info("[regrid_estofs] Option A2: 2D Curvilinear Grid detected")
+
+                locstream_out = build_locstream(bnd_lons, bnd_lats)
+                field_out = ESMF.Field(locstream_out, name="OpenBoundary")
+                field_fallback = ESMF.Field(locstream_out, name="OpenBoundaryFallback")
+                o_lo = locstream_out._global_lower
+                o_hi = locstream_out._global_upper
+
+                if raw_lon.ndim == 1 and raw_lat.ndim == 1:
+                    src_lons_2d, src_lats_2d = np.meshgrid(raw_lon, raw_lat)
+                else:
+                    src_lons_2d, src_lats_2d = raw_lon, raw_lat
+
+                # Crop source grid to destination bounding box (+ 2.0 degree buffer)
+                buf = 2.0
+                mask_bbox = (
+                    (src_lons_2d >= dst_bbox[0] - buf)
+                    & (src_lons_2d <= dst_bbox[2] + buf)
+                    & (src_lats_2d >= dst_bbox[1] - buf)
+                    & (src_lats_2d <= dst_bbox[3] + buf)
 
         bilinear.destroy()
         nearest.destroy()
