@@ -38,3 +38,43 @@ def _load_config_paths_and_sim(yaml_path: Path) -> tuple[Path, datetime, float]:
         duration_hours = float(raw["simulation"]["duration_hours"])
         return work_dir, start_dt, duration_hours
 
+
+def _parse_utc_timestamp(ts_str: str) -> pd.Timestamp:
+    """Parse an ISO-8601 or 'YYYY-MM-DD HH:MM' string into a tz-naive UTC Timestamp."""
+    ts = pd.Timestamp(ts_str)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
+def _normalize_index_utc_naive(df: pd.DataFrame) -> pd.DataFrame:
+    """Ensure DataFrame DatetimeIndex is sorted and tz-naive UTC for consistent slicing."""
+    df = df.copy()
+    idx = pd.to_datetime(df.index)
+    if idx.tz is not None:
+        idx = idx.tz_convert("UTC").tz_localize(None)
+    df.index = idx
+    return df.sort_index()
+
+
+def _load_sfincs_series(sfincs_run_dir: Path) -> pd.DataFrame:
+    """Read depth-snapped water surface elevation (point_zs) from sfincs_his.nc.
+
+    Falls back to obs_water_level.parquet only if sfincs_his.nc is absent.
+    """
+    his_candidates = [
+        sfincs_run_dir / "sfincs_model" / "sfincs_his.nc",
+        sfincs_run_dir / "sfincs_his.nc",
+    ]
+    his_path = next((p for p in his_candidates if p.exists()), None)
+    if his_path is not None:
+        with xr.open_dataset(his_path) as his_ds:
+            if "point_zs" not in his_ds:
+                raise KeyError(
+                    f"'point_zs' not found in {his_path}; vars={list(his_ds.data_vars)}"
+                )
+            raw_names = his_ds["station_name"].values
+            cols = [
+                (n.decode("utf-8") if isinstance(n, bytes) else str(n))
+                .strip()
+                .removeprefix("noaa_")
