@@ -494,6 +494,7 @@ def main() -> None:
         cycle_date=args.cycle_date,
         cycle_time=args.cycle_time,
         length_hrs=args.length_hrs,
+        regrid_field=args.field,
     )
 
 
