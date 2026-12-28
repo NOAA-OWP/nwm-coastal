@@ -38,3 +38,43 @@ export I_MPI_HYDRA_BOOTSTRAP=slurm
 export I_MPI_FABRICS=shm:ofi
 
 # Resolve node and task counts directly from Slurm allocation
+NODES=${SLURM_JOB_NUM_NODES:-1}
+NTASKS_PER_NODE=${SLURM_NTASKS_PER_NODE:-${SLURM_CPUS_ON_NODE:-128}}
+
+echo "Slurm Allocation -> Nodes: $NODES | Tasks per node: $NTASKS_PER_NODE"
+
+# Synchronize nodes and ntasks_per_node in Ida_schism.yaml
+sed -i -E "s/^([[:space:]]*nodes:).*/\1 ${NODES}/" "$config_file"
+sed -i -E "s/^([[:space:]]*ntasks_per_node:).*/\1 ${NTASKS_PER_NODE}/" "$config_file"
+
+# Move to the project root directory
+cd "$nwm_coastal_dir"
+
+
+# SCHISM model execution workflow
+pixi run --frozen -e hpc run-hpc "$HPC_ENV_SCRIPT" \
+  coastal-calibration run \
+  "$config_file" \
+  --start-from schism_prep
+
+exit 0
+
+
+
+
+
+##### Options below explained.
+## -N, --nodes=<minnodes[-maxnodes]>
+##     Request that a minimum of minnodes nodes be allocated to this job.
+##     Number of nodes on which to run (uppercase).
+## -n, --ntasks=<number>
+##     Total number of tasks to run (lowercase).
+## -c, --cpus-per-task=<ncpus>
+##     Request that ncpus be allocated per process. Number of cpus per task.
+## --cores-per-socket=<cores>
+##     Restrict  node  selection to nodes with at least the specified
+##     number of cores per socket.
+## --sockets-per-node=<sockets>
+##     Restrict  node selection to nodes with at least the specified
+##     number of sockets.
+## -t, --time=<time>
