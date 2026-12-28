@@ -78,3 +78,43 @@ def _load_sfincs_series(sfincs_run_dir: Path) -> pd.DataFrame:
                 (n.decode("utf-8") if isinstance(n, bytes) else str(n))
                 .strip()
                 .removeprefix("noaa_")
+                for n in raw_names
+            ]
+            df = pd.DataFrame(
+                his_ds["point_zs"].values,
+                index=pd.to_datetime(his_ds["time"].values),
+                columns=cols,
+            )
+        return _normalize_index_utc_naive(df)
+
+    parquet_candidates = [
+        sfincs_run_dir / "sfincs_model" / "obs_water_level.parquet",
+        sfincs_run_dir / "obs_water_level.parquet",
+    ]
+    parquet_path = next((p for p in parquet_candidates if p.exists()), None)
+    if parquet_path is None:
+        raise FileNotFoundError(
+            f"Missing SFINCS history or obs parquet in: {his_candidates + parquet_candidates}"
+        )
+    return _normalize_index_utc_naive(pd.read_parquet(parquet_path))
+
+
+def _align_series_to_obs(
+    model_series: pd.Series, obs_times: pd.DatetimeIndex
+) -> np.ndarray:
+    """Interpolate a model water-level series onto the NOAA CO-OPS observation timestamps."""
+    s = model_series.dropna()
+    if s.empty:
+        return np.full(len(obs_times), np.nan, dtype=float)
+    # Remove duplicate timestamps if present before reindexing/interpolating
+    s = s[~s.index.duplicated(keep="first")]
+    union_idx = s.index.union(obs_times).sort_values()
+    aligned = s.reindex(union_idx).interpolate(method="time", limit_area="inside")
+    return aligned.reindex(obs_times).to_numpy(dtype=float)
+
+
+def compute_twl_metrics(
+    obs: np.ndarray | pd.Series,
+    sim: np.ndarray | pd.Series,
+    time_index: pd.DatetimeIndex | None = None,
+) -> dict[str, float]:
