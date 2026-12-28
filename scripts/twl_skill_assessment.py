@@ -278,3 +278,43 @@ def build_skill_comparison_table(
     event_label: str = "Total Water Level Skill Comparison: SCHISM vs. SFINCS",
     dpi: int = 300,
 ) -> pd.DataFrame:
+    """Build and export comparative skill metrics (CSV, Markdown, and 300 DPI PNG)."""
+    rows = []
+    for rec in station_records:
+        t_idx = rec.get("time")
+        for model_key, model_label in [("schism", "SCHISM"), ("sfincs", "SFINCS")]:
+            if model_key not in rec or rec[model_key] is None:
+                continue
+            m = compute_twl_metrics(rec["obs"], rec[model_key], time_index=t_idx)
+            rows.append(
+                {
+                    "Station ID": str(rec["station_id"]),
+                    "Station Name": str(rec.get("station_name", rec["station_id"])),
+                    "Model": model_label,
+                    **m,
+                }
+            )
+
+    df = pd.DataFrame(rows)
+    if df.empty:
+        raise ValueError(
+            "No valid SCHISM/SFINCS station records provided to build skill table."
+        )
+
+    metric_cols = [
+        "RMSE (m)",
+        "MAE (m)",
+        "Bias (m)",
+        "Peak Error (m)",
+        "Peak Lag (hr)",
+        "R",
+        "NSE",
+        "KGE",
+    ]
+    summary_rows = []
+    for model_label in ["SCHISM", "SFINCS"]:
+        sub = df[df["Model"] == model_label]
+        if sub.empty:
+            continue
+        mean_vals = {col: float(sub[col].mean(skipna=True)) for col in metric_cols}
+        summary_rows.append(
