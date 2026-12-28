@@ -474,30 +474,30 @@ def _build_streamflow_entry(
         )
     return entries
 
+def _stofs_uri(
+    sim: SimulationConfig,
+    download_dir: Path,
+    stofs_implementation: str = "forecast",
+) -> str:
+    """Resolve the relative URI (from download_dir) for the assembled STOFS NetCDF."""
+    from datetime import timedelta
+    from coastal_calibration.data.downloader import get_stofs_path
 
-def _stofs_uri(sim: SimulationConfig) -> str:
-    """Build the URI for the STOFS file matching this simulation.
+    end_time = sim.start_date + timedelta(hours=sim.duration_hours + 1)
+    domain = getattr(sim, "coastal_domain", "atlgulf")
 
-    The path mirrors the layout produced by
-    :func:`coastal_calibration.data.downloader.get_stofs_path`.  Using an
-    exact path instead of a recursive glob (``stofs/**/*.fields.cwl.nc``)
-    avoids picking up STOFS files from other simulations that may sit in
-    the same shared download cache.  Different STOFS versions can have
-    incompatible mesh dimensions (e.g. ``nbou``, ``node``), and xarray
-    cannot concatenate files whose unindexed dimensions differ in size.
-    """
-    from datetime import datetime as _dt
-
-    name_change_date = _dt(2023, 1, 8)
-    start = sim.start_date
-    product = "estofs" if start < name_change_date else "stofs_2d_glo"
-    date_str = start.strftime("%Y%m%d")
-    cycle_hour = (start.hour // 6) * 6
-    hour_str = f"{cycle_hour:02d}"
-    return (
-        f"{PathConfig.COASTAL_SUBDIR}/stofs/"
-        f"{product}.{date_str}/{product}.t{hour_str}z.fields.cwl.nc"
+    resolved_path = get_stofs_path(
+        start=sim.start_date,
+        output_dir=download_dir,
+        end=end_time,
+        coastal_domain=domain,
+        mode=stofs_implementation,
     )
+
+    try:
+        return str(resolved_path.relative_to(download_dir.resolve()))
+    except ValueError:
+        return str(resolved_path)
 
 
 def _build_coastal_stofs_entry(
@@ -703,7 +703,12 @@ def generate_data_catalog(
 
     if include_coastal:
         if effective_coastal_source == "stofs":
-            coastal_entry = _build_coastal_stofs_entry(sim)
+            stofs_impl = getattr(config.boundary, "stofs_implementation", "forecast")
+            coastal_entry = _build_coastal_stofs_entry(
+                sim,
+                download_dir=download_dir,
+                stofs_implementation=stofs_impl,
+            )
         elif effective_coastal_source == "glofs":
             coastal_entry = _build_coastal_glofs_entry(sim, glofs_model)
         elif effective_coastal_source == "harmonic":
