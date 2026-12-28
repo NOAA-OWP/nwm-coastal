@@ -671,6 +671,46 @@ def _get_fields_nc_file(
                     logger.info("[stofs fields] Successfully cached: %s", target_cache.name)
                     return target_cache
         except Exception as exc:
+            logger.warning("[stofs fields] Failed downloading %s: %s", url, exc)
+            tmp_target.unlink(missing_ok=True)
+
+    raise FileNotFoundError(f"Could not find valid global fields NetCDF on S3 for {date_str} {cycle_str}")
+
+def _download_single_fields_cycle(
+    c_date: datetime,
+    c_hour: int,
+    cache_dir: Path,
+    timeout: int = 600,
+) -> tuple[tuple[datetime, int], Path]:
+    """Worker task: fetch and cache a single global fields cycle."""
+    path = _get_fields_nc_file(c_date, c_hour, cache_dir, timeout=timeout)
+    return (c_date, c_hour), path
+
+def _assemble_stofs_from_fields_nc(
+    start: datetime,
+    end: datetime,
+    output_dir: Path,
+    timeout: int = 600,
+    raise_on_error: bool = True,
+    coastal_domain: str = "atlgulf",
+    max_workers: int = 4,
+) -> DownloadResult:
+    """Mode 1: Parallel download of global fields NetCDF files followed by domain extraction."""
+    domain_key = coastal_domain.lower().strip()
+    result = DownloadResult(source=f"coastal/stofs/{domain_key}_hindcast")
+
+    out_name = f"stofs.{domain_key}.{start.strftime('%Y%m%d%H')}_to_{end.strftime('%Y%m%d%H')}.hindcast.cwl.nc"
+    final_out_dir = output_dir / "coastal" / "stofs" / start.strftime("%Y%m%d")
+    assembled_file = final_out_dir / out_name
+
+    if assembled_file.exists() and assembled_file.stat().st_size > 0:
+        try:
+            with xr.open_dataset(assembled_file) as existing_ds:
+                if "waterlevel" in existing_ds and existing_ds.sizes.get("time", 0) > 0:
+                    logger.info(
+                        "[stofs] Assembled hindcast file already exists, skipping download/assembly: %s",
+                        assembled_file,
+                    )
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
