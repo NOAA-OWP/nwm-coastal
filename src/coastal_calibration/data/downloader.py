@@ -951,6 +951,43 @@ def _assemble_stofs_from_fields_nc(
             raise
         return result
 
+# ==============================================================================
+# MODE 2: Operational GRIB2 Ingestion with NetCDF Gap Fallback
+# ==============================================================================
+
+def _build_stofs_hindcast_plan(
+    start: datetime,
+    end: datetime,
+    output_dir: Path,
+    coastal_domain: str = "atlgulf",
+) -> tuple[list[tuple[str, str, Path, int]], Path]:
+    """Build the target list of hourly operational GRIB2 files."""
+    base_url = "https://noaa-gestofs-pds.s3.amazonaws.com"
+    name_change_date = datetime(2023, 1, 8)
+    domain_token = STOFS_DOMAIN_GRIB_MAP.get(coastal_domain.lower().strip(), "conus.east")
+
+    items: list[tuple[str, str, Path, int]] = []
+    current_dt = start
+    while current_dt <= end:
+        product = "estofs" if current_dt < name_change_date else "stofs_2d_glo"
+        date_str = current_dt.strftime("%Y%m%d")
+
+        cycle_hour = (current_dt.hour // 6) * 6
+        fh = current_dt.hour - cycle_hour
+        cycle_str = f"t{cycle_hour:02d}z"
+
+        filename = f"{product}.{cycle_str}.{domain_token}.f{fh:03d}.grib2"
+        primary_url = f"{base_url}/{product}.{date_str}/{filename}"
+        fallback_url = primary_url
+
+        local_dir = output_dir / "coastal" / "stofs" / f"{product}.{date_str}"
+        local_dir.mkdir(parents=True, exist_ok=True)
+        local_path = local_dir / filename
+
+        items.append((primary_url, fallback_url, local_path, fh))
+        current_dt += timedelta(hours=1)
+
+    assembled_target = (
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
