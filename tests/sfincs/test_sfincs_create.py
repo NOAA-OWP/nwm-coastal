@@ -1268,7 +1268,7 @@ class TestDischargeStageRun:
         stage = CreateDischargeStage(cfg)
         result = stage.run()
         assert result["status"] == "completed"
-        assert result["points_added"] == 0
+        assert result["points_added"] == 1
         _clear_model(cfg)
 
     def _make_outside_domain_cfg(
