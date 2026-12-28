@@ -38,3 +38,22 @@ pixi run --frozen -e hpc python scripts/twl_skill_assessment.py \
   --schism-config <path/to/schism.yaml> \
   --sfincs-config <path/to/sfincs.yaml> \
   --skill-assessment-output-dir <output_dir> \
+  [--plot-start "YYYY-MM-DD HH:MM"] \
+  [--plot-end "YYYY-MM-DD HH:MM"] \
+  [--event-label "..."]
+```
+
+## Maintenance Scripts
+
+### `clean_notebooks.py`
+Strips ANSI escape codes and absolute repository paths from Jupyter notebook cell `text` and `traceback` outputs. Defaults to `docs/examples/notebooks/*.ipynb` when no arguments are passed.
+
+```bash
+python scripts/clean_notebooks.py [notebook1.ipynb ...]
+```
+
+## Subdirectories
+
+* [`Ursa_Job_Scripts/`](Ursa_Job_Scripts/README.md): Slurm `sbatch` submission scripts for running data download, preprocessing, model execution, and post-processing workflows on NOAA Ursa.
+
+
