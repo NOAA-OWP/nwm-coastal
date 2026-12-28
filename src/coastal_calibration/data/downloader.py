@@ -989,7 +989,7 @@ def _build_stofs_hindcast_plan(
 
     assembled_target = (
         output_dir
-        / PathConfig.COASTAL_SUBDIR
+        / "coastal"
         / "stofs"
         / f"{product}.{date_str}"
         / f"{product}.t{hour_str}z.fields.cwl.nc"
