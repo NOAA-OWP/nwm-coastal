@@ -553,7 +553,16 @@ def download_stofs(
     end : datetime
         Hindcast evaluation end time (UTC).
     output_dir : Path
-        Base download directory.
+        Base output directory for processed files and cache.
+    timeout : int, optional
+        HTTP request timeout in seconds, by default 300.
+    raise_on_error : bool, optional
+        Whether to raise an exception on extraction failure, by default True.
+    coastal_domain : str, optional
+        Regional domain ('atlgulf', 'pacific', 'hawaii', 'prvi'), by default 'atlgulf'.
+    mode : {'forecast', 'hindcast'}, optional
+        'forecast': Stitched operational GRIB2 cycles with NetCDF gap fallback.
+        'hindcast': Direct extraction from global fields NetCDF with true nowcast lookback.
 
     Returns
     -------
