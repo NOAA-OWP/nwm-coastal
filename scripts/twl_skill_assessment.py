@@ -118,3 +118,43 @@ def compute_twl_metrics(
     sim: np.ndarray | pd.Series,
     time_index: pd.DatetimeIndex | None = None,
 ) -> dict[str, float]:
+    """Compute standard coastal TWL skill metrics between observed and simulated series."""
+    obs_arr = np.asarray(obs, dtype=float)
+    sim_arr = np.asarray(sim, dtype=float)
+
+    valid = np.isfinite(obs_arr) & np.isfinite(sim_arr)
+    obs_v = obs_arr[valid]
+    sim_v = sim_arr[valid]
+
+    if obs_v.size < 3:
+        return {
+            "N": int(obs_v.size),
+            "RMSE (m)": np.nan,
+            "MAE (m)": np.nan,
+            "Bias (m)": np.nan,
+            "Peak Error (m)": np.nan,
+            "Peak Lag (hr)": np.nan,
+            "R": np.nan,
+            "NSE": np.nan,
+            "KGE": np.nan,
+        }
+
+    diff = sim_v - obs_v
+    rmse = float(np.sqrt(np.mean(diff**2)))
+    mae = float(np.mean(np.abs(diff)))
+    bias = float(np.mean(diff))
+
+    obs_peak_idx = int(np.argmax(obs_v))
+    sim_peak_idx = int(np.argmax(sim_v))
+    peak_err = float(sim_v[sim_peak_idx] - obs_v[obs_peak_idx])
+
+    if time_index is not None:
+        valid_times = pd.DatetimeIndex(time_index)[valid]
+        peak_lag_hr = float(
+            (valid_times[sim_peak_idx] - valid_times[obs_peak_idx]).total_seconds()
+            / 3600.0
+        )
+    else:
+        peak_lag_hr = np.nan
+
+    r = (
