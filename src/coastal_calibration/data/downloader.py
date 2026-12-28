@@ -1076,6 +1076,46 @@ def assemble_stofs_hindcast_nc(
         "ELEV:surface:anl",
         "ELEV:surface:1 hour fcst",
         "ELEV:surface:2 hour fcst",
+        "ELEV:surface:3 hour fcst",
+        "ELEV:surface:4 hour fcst",
+        "ELEV:surface:5 hour fcst",
+    ]
+    wgrib2 = os.environ.get("WGRIB2", "wgrib2")
+
+    try:
+        for slice_file in sorted(slice_paths):
+            if slice_file.suffix.lower() == ".nc":
+                dest_nc = temp_nc_dir / slice_file.name
+                if not dest_nc.exists():
+                    shutil.copyfile(slice_file, dest_nc)
+                nc_slices.append(dest_nc)
+                continue
+
+            fh_part = slice_file.stem.split(".f")[-1] if ".f" in slice_file.stem else "0"
+            fh = int(fh_part) if fh_part.isdigit() else 0
+            pattern = grib_match_patterns[fh] if fh < len(grib_match_patterns) else "ELEV:surface:"
+
+            slice_nc = temp_nc_dir / f"{slice_file.stem}.nc"
+            cmd = f'{wgrib2} -match "({pattern})" "{slice_file}" -netcdf "{slice_nc}"'
+            res = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+            if res.returncode == 0 and slice_nc.exists() and slice_nc.stat().st_size > 0:
+                nc_slices.append(slice_nc)
+
+        ref_x = None
+        ref_y = None
+        target_node_count = None
+        for p in sorted(nc_slices):
+            with xr.open_dataset(p) as ds_check:
+                if "latitude" in ds_check.coords or "latitude" in ds_check.dims or "y" in ds_check.dims:
+                    lon_k = "longitude" if "longitude" in ds_check else "x"
+                    lat_k = "latitude" if "latitude" in ds_check else "y"
+                    lons = ds_check[lon_k].values
+                    lats = ds_check[lat_k].values
+                    lons = np.where(lons > 180.0, lons - 360.0, lons)
+                    ref_x = lons.ravel() if lons.ndim > 1 else np.tile(lons, len(lats))
+                    ref_y = lats.ravel() if lats.ndim > 1 else np.repeat(lats, len(lons))
+                    target_node_count = len(ref_x)
+                    break
     start: datetime,
     output_dir: Path,
 ) -> tuple[list[str], list[Path]]:
