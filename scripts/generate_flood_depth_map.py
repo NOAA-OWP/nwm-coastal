@@ -278,3 +278,39 @@ def main() -> None:
         if args.output_tif is not None
         else (model_root / "floodmap_hmax.tif")
     )
+    png_path = (
+        args.output_png.resolve()
+        if args.output_png is not None
+        else tif_path.with_suffix(".png")
+    )
+
+    if not args.plot_only:
+        assert dem_path is not None
+        tif_path = Path(
+            create_flood_depth_map(
+                model_root=str(model_root),
+                dem_path=str(dem_path),
+                output_path=str(tif_path),
+                hmin=args.hmin,
+            )
+        )
+        print(f"Flood depth GeoTIFF written to: {tif_path}")
+    elif not tif_path.exists():
+        raise FileNotFoundError(
+            f"--plot-only specified, but GeoTIFF not found: {tif_path}"
+        )
+
+    rendered_png = render_floodmap_png(
+        floodmap_tif=tif_path,
+        png_path=png_path,
+        dem_path=dem_path,
+        hmin=args.hmin,
+        vmax=args.vmax,
+        overland_only=not args.include_ocean,
+        title=args.title,
+    )
+    print(f"Flood depth PNG snapshot written to: {rendered_png}")
+
+
+if __name__ == "__main__":
+    main()
