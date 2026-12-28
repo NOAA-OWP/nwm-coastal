@@ -38,3 +38,41 @@ pixi run --frozen -e hpc run-hpc "$HPC_ENV_SCRIPT" bash -c '
     echo "Compiling combine_hotstart7..."
     cmake --build "$BUILD_DIR" --target combine_hotstart7 -j"$NPROC"
 
+    PSCHISM_BIN=$(find "$BUILD_DIR/bin" -name "pschism*" -type f | head -1)
+    if [ -z "$PSCHISM_BIN" ]; then
+        echo "ERROR: pschism binary not found in $BUILD_DIR/bin/"
+        exit 1
+    fi
+    mkdir -p "$PREFIX/bin"
+    cp -v "$PSCHISM_BIN" "$PREFIX/bin/pschism"
+    chmod +x "$PREFIX/bin/pschism"
+
+    cp -v "$BUILD_DIR/bin/combine_hotstart7" "$PREFIX/bin/"
+    chmod +x "$PREFIX/bin/combine_hotstart7"
+
+    echo "=== 2. Building combine_sink_source ==="
+    COMBINE_SRC="$SRC_DIR/src/Utility/Pre-Processing/NWM/NWM_coupling/combine_sink_source.F90"
+    if [ -f "$COMBINE_SRC" ]; then
+        mpiifx -O2 -cpp -o "$PREFIX/bin/combine_sink_source" "$COMBINE_SRC"
+        chmod +x "$PREFIX/bin/combine_sink_source"
+    fi
+
+    echo "=== 3. Building metis_prep ==="
+    METIS_PREP_SRC="$SRC_DIR/src/Utility/Grid_Scripts/metis_prep.f90"
+    if [ -f "$METIS_PREP_SRC" ]; then
+        mpiifx -O2 -mcmodel=medium -o "$PREFIX/bin/metis_prep" "$METIS_PREP_SRC"
+        chmod +x "$PREFIX/bin/metis_prep"
+    fi
+
+    echo "=== 4. Building gpmetis (METIS 5.1.0) ==="
+    METIS_DIR="$SRC_DIR/src/metis-5.1.0"
+    if [ -d "$METIS_DIR" ]; then
+        cd "$METIS_DIR"
+        make config prefix="$PREFIX" cc=mpiicx
+        make -j"$NPROC"
+        make install
+        cd "$ROOT_DIR"
+    fi
+
+    echo "SCHISM build & install complete!"
+'
