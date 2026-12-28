@@ -398,3 +398,43 @@ def parse_args() -> argparse.Namespace:
         "--event-label",
         type=str,
         default=None,
+        help="Optional title label for the skill summary table figure.",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+
+    schism_run_dir, sim_start_dt, duration_hours = _load_config_paths_and_sim(
+        args.schism_config
+    )
+    sfincs_run_dir, _, _ = _load_config_paths_and_sim(args.sfincs_config)
+    skill_assessment_output_dir = args.skill_assessment_output_dir.resolve()
+
+    sim_start_ts = _parse_utc_timestamp(sim_start_dt.isoformat())
+    sim_end_ts = sim_start_ts + pd.Timedelta(hours=duration_hours)
+
+    plot_start_ts = (
+        _parse_utc_timestamp(args.plot_start) if args.plot_start else sim_start_ts
+    )
+    plot_end_ts = (
+        _parse_utc_timestamp(args.plot_end) if args.plot_end else sim_end_ts
+    )
+
+    if plot_start_ts >= plot_end_ts:
+        raise ValueError(
+            f"--plot-start ({plot_start_ts}) must be earlier than --plot-end ({plot_end_ts})."
+        )
+    print(f"Event plot window (UTC): {plot_start_ts} -> {plot_end_ts}")
+
+    schism_obs_parquet = schism_run_dir / "obs_water_level.parquet"
+    if not schism_obs_parquet.exists():
+        raise FileNotFoundError(f"Missing SCHISM obs parquet: {schism_obs_parquet}")
+
+    schism_series = _normalize_index_utc_naive(pd.read_parquet(schism_obs_parquet))
+    sfincs_series = _load_sfincs_series(sfincs_run_dir)
+    print(f"SCHISM obs columns: {list(schism_series.columns)}")
+    print(f"SFINCS obs columns: {list(sfincs_series.columns)}")
+
+    # Slice both model output series to the requested event window (excluding spin-up).
