@@ -711,6 +711,46 @@ def _assemble_stofs_from_fields_nc(
                         "[stofs] Assembled hindcast file already exists, skipping download/assembly: %s",
                         assembled_file,
                     )
+                    result.successful = existing_ds.sizes["time"]
+                    result.file_paths = [assembled_file]
+                    return result
+        except Exception as exc:
+            logger.warning(
+                "[stofs] Existing file %s is unreadable/incomplete (%s); re-assembling...",
+                assembled_file,
+                exc,
+            )
+
+    # Shared cache across domain directories
+    if (output_dir.parent / ".fields_cache").exists():
+        cache_dir = output_dir.parent / ".fields_cache"
+    else:
+        cache_dir = output_dir / "coastal" / "stofs" / ".fields_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Determine all unique 6-hourly cycles covering [start, end + 6h]
+    cycles_to_load: set[tuple[datetime, int]] = set()
+    cur = start
+    while cur <= end + timedelta(hours=6):
+        cycle_h = (cur.hour // 6) * 6
+        cycle_date = datetime(cur.year, cur.month, cur.day)
+        cycles_to_load.add((cycle_date, cycle_h))
+        cur += timedelta(hours=6)
+
+    sorted_cycles = sorted(list(cycles_to_load))
+    cycle_files: dict[tuple[datetime, int], Path] = {}
+
+    # 2. Parallel download phase
+    logger.info(
+        "[stofs parallel] Downloading %d global cycle files using %d threads...",
+        len(sorted_cycles),
+        min(max_workers, len(sorted_cycles)),
+    )
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(sorted_cycles))) as executor:
+        future_map = {
+            executor.submit(_download_single_fields_cycle, c_date, c_h, cache_dir, timeout): (c_date, c_h)
+            for c_date, c_h in sorted_cycles
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
