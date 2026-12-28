@@ -1335,10 +1335,27 @@ def get_stofs_product_name(dt: datetime) -> str:
     name_change_date = datetime(2023, 1, 8)
     return "estofs" if dt < name_change_date else "stofs_2d_glo"
 
-    product = "estofs" if start < name_change_date else "stofs_2d_glo"
-    date_str = start.strftime("%Y%m%d")
-    cycle_hour = (start.hour // 6) * 6
-    hour_str = f"{cycle_hour:02d}"
+def get_stofs_path(
+    start: datetime,
+    output_dir: Path | str,
+    end: datetime | None = None,
+    coastal_domain: str = "atlgulf",
+    mode: str = "forecast",
+) -> Path:
+    """Get the local path for an assembled STOFS/ESTOFS hindcast NetCDF file.
+
+    Parameters
+    ----------
+    start : datetime
+        Simulation start date and time.
+    output_dir : Path or str
+        Base download directory (e.g. paths.download_dir).
+    end : datetime, optional
+        Simulation end date and time (used for hindcast mode naming).
+    coastal_domain : str, optional
+        Domain key ('atlgulf', 'pacific', 'hawaii', 'prvi'), by default 'atlgulf'.
+    mode : {'forecast', 'hindcast'}, optional
+        Implementation mode, by default 'forecast'.
 
     url = f"{base_url}/{product}.{date_str}/{product}.t{hour_str}z.fields.cwl.nc"
     filepath = get_stofs_path(start, output_dir)
