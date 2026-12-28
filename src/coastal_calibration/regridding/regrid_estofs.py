@@ -69,7 +69,9 @@ def _determine_time_range(
             )
         return 0, len(times), times, time_atts
 
-    # Round up non-hourly ESTOFS start times
+    # 2. Legacy operational single-forecast extraction logic
+    time_units = time_atts.get("units", "seconds since 1970-01-01 00:00:00")
+    estart = num2date(etime_var[forecast_start], units=time_units)
     if estart.minute != 0:
         estart = datetime(estart.year, estart.month, estart.day, estart.hour)
         estart += timedelta(hours=1)
