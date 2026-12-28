@@ -8,14 +8,9 @@ Supports both:
 
 Usage::
 
-    mpirun -np 4 python -m coastal_calibration.regridding.regrid_estofs \\
-        estofs.t00z.fields.cwl.nc schism.hgrid.nc output.nc \\
-        --cycle-date 20240101 --cycle-time 0000 --length-hrs 180
-
-NOTE: The SCHISM hgrid boundary file must be created using gr3_2_esmf.py
-with the ``--filter_open_bnds`` flag::
-
-    ./gr3_2_esmf.py --filter_open_bnds hgrid.gr3 schism.hgrid.nc
+    mpirun -np 4 python -m coastal_calibration.regridding.regrid_estofs \
+        stofs_input.nc schism.open_bnds_hgrid.nc output.nc \
+        --cycle-date 20240501 --cycle-time 0000 --length-hrs 18
 """
 
 from __future__ import annotations
