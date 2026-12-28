@@ -78,3 +78,11 @@ exit 0
 ## -A, --account=<account_name>
 ##     Charge resources used by this job to specified account.  The account is an arbitrary string.
 ##     The account name may be changed after job submission using the scontrol command.
+##     Account to charge the job, e.g., coastal, ohd.
+## -p, --partition=<partition_names>
+##     Request a specific partition for the resource allocation.
+##     Queue to submit job, e.g., batch, debug.
+## --exclusive
+##     Run job exclusively, i.e., do not share nodes with other jobs.
+#####
+
