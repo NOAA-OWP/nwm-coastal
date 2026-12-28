@@ -478,3 +478,43 @@ def main() -> None:
     datums = COOPSAPIClient().get_datums(station_ids)
     datum_map = {d.station_id: d for d in datums}
     for sid in station_ids:
+        d = datum_map.get(sid)
+        if d is None:
+            continue
+        msl = d.get_datum_value("MSL")
+        mllw = d.get_datum_value("MLLW")
+        if msl is None or mllw is None:
+            continue
+        offset = msl - mllw
+        if d.units == "feet":
+            offset *= 0.3048
+        obs_ds.water_level.loc[{"station": sid}] -= offset
+    obs_ds.attrs["datum"] = "MSL"
+
+    # Build (times, elevation[n_t, n_stations]) tuples in the column order of station_ids.
+    schism_pair = (
+        schism_series.index.to_numpy(),
+        schism_series[station_ids].to_numpy(),
+    )
+    sfincs_pair = (
+        sfincs_series.index.to_numpy(),
+        sfincs_series[station_ids].to_numpy(),
+    )
+
+    skill_assessment_output_dir.mkdir(parents=True, exist_ok=True)
+    combined_paths = plot_station_comparison(
+        {"SCHISM": schism_pair, "SFINCS": sfincs_pair},
+        station_ids,
+        skill_assessment_output_dir,
+        obs_ds=obs_ds,
+    )
+    print(
+        f"Wrote {len(combined_paths)} comparison figure(s) to {skill_assessment_output_dir}"
+    )
+
+    # Align model outputs onto NOAA CO-OPS observation timestamps and build skill summary table.
+    obs_time_coord = "time" if "time" in obs_ds.coords else "t"
+    obs_times = pd.DatetimeIndex(pd.to_datetime(obs_ds[obs_time_coord].values))
+    if obs_times.tz is not None:
+        obs_times = obs_times.tz_convert("UTC").tz_localize(None)
+
