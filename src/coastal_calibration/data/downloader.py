@@ -1116,6 +1116,46 @@ def assemble_stofs_hindcast_nc(
                     ref_y = lats.ravel() if lats.ndim > 1 else np.repeat(lats, len(lons))
                     target_node_count = len(ref_x)
                     break
+
+        tree = None
+        nearest_indices = None
+        standardized_slices: list[xr.Dataset] = []
+
+        for p in sorted(nc_slices):
+            with xr.open_dataset(p) as s_ds:
+                elev_k = (
+                    "ELEV_surface"
+                    if "ELEV_surface" in s_ds
+                    else ("waterlevel" if "waterlevel" in s_ds else list(s_ds.data_vars.keys())[0])
+                )
+                elev_arr = s_ds[elev_k]
+                t_val = s_ds["time"].values
+
+                lon_k = "longitude" if "longitude" in s_ds else ("x" if "x" in s_ds else None)
+                lat_k = "latitude" if "latitude" in s_ds else ("y" if "y" in s_ds else None)
+                s_lons = s_ds[lon_k].values if lon_k else None
+                s_lats = s_ds[lat_k].values if lat_k else None
+                if s_lons is not None:
+                    s_lons = np.where(s_lons > 180.0, s_lons - 360.0, s_lons)
+
+                is_2d = len(elev_arr.dims) == 3
+                if is_2d:
+                    elev_val = elev_arr.values.reshape(len(t_val), -1)
+                    cur_x = s_lons.ravel() if s_lons.ndim > 1 else np.tile(s_lons, len(s_lats))
+                    cur_y = s_lats.ravel() if s_lats.ndim > 1 else np.repeat(s_lats, len(s_lons))
+                else:
+                    elev_val = elev_arr.values
+                    if elev_val.ndim == 1:
+                        elev_val = elev_val.reshape(1, -1)
+                    cur_x = s_lons.ravel()
+                    cur_y = s_lats.ravel()
+
+                if target_node_count is not None and len(cur_x) != target_node_count:
+                    if tree is None:
+                        lon_min, lon_max = ref_x.min() - 0.5, ref_x.max() + 0.5
+                        lat_min, lat_max = ref_y.min() - 0.5, ref_y.max() + 0.5
+                        in_bbox = (
+                            (cur_x >= lon_min)
     start: datetime,
     output_dir: Path,
 ) -> tuple[list[str], list[Path]]:
