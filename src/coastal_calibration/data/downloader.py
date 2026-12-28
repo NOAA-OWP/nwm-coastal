@@ -569,6 +569,46 @@ def download_stofs(
     DownloadResult
         Object containing file paths, success/failure counts, and error messages.
     """
+    import requests
+
+    mode_clean = mode.lower().strip()
+
+    if mode_clean == "hindcast":
+        logger.info(
+            "[stofs] Running in 'hindcast' mode: using global fields NetCDF files with true nowcast."
+        )
+        return _assemble_stofs_from_fields_nc(
+            start=start,
+            end=end,
+            output_dir=output_dir,
+            timeout=timeout,
+            raise_on_error=raise_on_error,
+            coastal_domain=coastal_domain,
+        )
+    elif mode_clean == "forecast":
+        logger.info(
+            "[stofs] Running in 'forecast' mode: using operational GRIB2 files with fallback."
+        )
+        return _download_and_assemble_stofs_grib(
+            start=start,
+            end=end,
+            output_dir=output_dir,
+            timeout=timeout,
+            raise_on_error=raise_on_error,
+            coastal_domain=coastal_domain,
+        )
+    else:
+        raise ValueError(
+            f"Invalid STOFS mode '{mode}'. Supported options are 'forecast' or 'hindcast'."
+        )
+
+
+def download_coastal_data(
+    dataset: str,
+    start: datetime,
+    end: datetime,
+    output_dir: Path,
+    coastal_domain: str = "atlgulf",
     name_change_date = datetime(2023, 1, 8)
     product = "estofs" if start < name_change_date else "stofs_2d_glo"
     date_str = start.strftime("%Y%m%d")
