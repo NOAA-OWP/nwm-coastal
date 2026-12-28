@@ -513,8 +513,38 @@ def _build_nwm_ana_streamflow_urls(
 def get_stofs_hindcast_cycles(start: datetime, end: datetime) -> list[tuple[datetime, list[int]]]:
     """Calculate the 6-hourly cycles and forecast hours (f000..f005) needed to cover [start, end].
 
-def get_stofs_path(start: datetime, output_dir: Path) -> Path:
-    """Get the expected local path for a STOFS file.
+    Each 6-hourly cycle covers hours 0 to 5. The final cycle covers up to the end duration.
+    """
+    start_cycle_dt = start.replace(minute=0, second=0, microsecond=0)
+    # Align to previous 6-hour cycle (00, 06, 12, 18)
+    cycle_hour = (start_cycle_dt.hour // 6) * 6
+    current_cycle = start_cycle_dt.replace(hour=cycle_hour)
+
+    cycles = []
+    while current_cycle < end:
+        next_cycle = current_cycle + timedelta(hours=6)
+        # Determine which forecast hours from this cycle are needed
+        f_hours = []
+        for fh in range(6):
+            valid_dt = current_cycle + timedelta(hours=fh)
+            if start <= valid_dt <= end:
+                f_hours.append(fh)
+        if f_hours:
+            cycles.append((current_cycle, f_hours))
+        current_cycle = next_cycle
+
+    return cycles
+
+def download_stofs(
+    start: datetime,
+    end: datetime,
+    output_dir: Path,
+    timeout: int = 300,
+    raise_on_error: bool = True,
+    coastal_domain: str = "atlgulf",
+    mode: str = "forecast",
+) -> DownloadResult:
+    """Download and assemble continuous STOFS/ESTOFS water level boundary forcing.
 
     Parameters
     ----------
