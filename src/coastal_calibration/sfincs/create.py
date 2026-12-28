@@ -391,14 +391,76 @@ class CreateFetchDataStage(_CreateStageBase):
 
     def _fetch_elevation(self, fetched: list[str]) -> None:
         """Fetch elevation datasets that have a ``source`` set."""
+
+        import rasterio
+
         cfg = self.config
         dl_dir = cfg.effective_download_dir
 
         for ds in cfg.elevation.datasets:
+
+            catalog_name = ds.name
+
+            # Check if an explicit local file (e.g. .vrt or .tif) is provided via elevtn
+
+            local_raster = getattr(ds, "elevtn", None)
+
+            if local_raster is not None:
+
+                raster_path = Path(local_raster).resolve()
+
+                if not raster_path.exists():
+
+                    raise FileNotFoundError(f"Local elevation raster not found: {raster_path}")
+
+
+                cat_file = dl_dir / f"{catalog_name}_catalog.yml"
+
+                cat_file.parent.mkdir(parents=True, exist_ok=True)
+
+                with rasterio.open(raster_path) as src:
+
+                    detected_crs = (
+
+                        src.crs.to_epsg()
+
+                        if src.crs and src.crs.to_epsg()
+
+                        else (src.crs.to_wkt() if src.crs else 4269)
+
+                    )
+
+
+                cat_content = (
+
+                    f"{catalog_name}:\n"
+
+                    f"  data_type: RasterDataset\n"
+
+                    f"  driver: rasterio\n"
+
+                    f"  uri: '{raster_path.as_posix()}'\n"
+
+                    f"  metadata:\n"
+
+                    f"    crs: {detected_crs}\n"
+
+                )
+
+
+                cat_file.write_text(cat_content)
+
+                self._log(f"Registered local raster '{catalog_name}' -> {raster_path.name}")
+
+                self._register_catalog(cat_file)
+
+                fetched.append(catalog_name)
+
+                continue
+
             if ds.source is None:
                 continue
 
-            catalog_name = ds.name
             tif = dl_dir / f"{catalog_name}.tif"
             cat = dl_dir / f"{catalog_name}_catalog.yml"
 
