@@ -415,6 +415,35 @@ def regrid_estofs(
                 method=ESMF.RegridMethod.BILINEAR,
                 unmapped_action=ESMF.UnmappedAction.IGNORE,
             )
+            nearest = Regridder(
+                field_in,
+                field_fallback,
+                method=ESMF.RegridMethod.NEAREST_STOD,
+                unmapped_action=ESMF.UnmappedAction.IGNORE,
+            )
+
+            vname = regrid_field
+            if vname not in f_in.variables:
+                for cand in ["zeta", "cwl", "ELEV_surface", "waterlevel"]:
+                    if cand in f_in.variables:
+                        vname = cand
+                        break
+
+            output = _regrid_timeseries_unstructured(
+                f_in=f_in,
+                regrid_field=vname,
+                src_keep_idx=src_keep_idx,
+                field_in=field_in,
+                field_out=field_out,
+                field_fallback=field_fallback,
+                bilinear=bilinear,
+                nearest=nearest,
+                o_lo=o_lo,
+                o_hi=o_hi,
+                start=start,
+                nt=nt,
+                n_dst=len(bnd_lons),
+            )
 
         bilinear.destroy()
         nearest.destroy()
