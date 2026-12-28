@@ -502,27 +502,19 @@ def _stofs_uri(
 
 def _build_coastal_stofs_entry(
     sim: SimulationConfig,
+    download_dir: Path,
+    stofs_implementation: str = "forecast",
 ) -> CatalogEntry:
-    """Build catalog entry for STOFS coastal water level data.
-
-    Parameters
-    ----------
-    sim : SimulationConfig
-        Simulation configuration.
-
-    Returns
-    -------
-    CatalogEntry
-        Catalog entry for STOFS data.
-    """
-    # URI points to the specific file for *this* simulation, not a
-    # recursive glob.  The shared download cache may contain STOFS
-    # files from other runs whose mesh dimensions (``node``, ``nbou``,
-    # ``nvel``) differ across STOFS versions, and xarray cannot
-    # concatenate files with incompatible unindexed dimensions.
-    uri = _stofs_uri(sim)
-
+    """Build catalog entry for STOFS coastal water level data."""
+    uri = _stofs_uri(sim, download_dir, stofs_implementation=stofs_implementation)
     temporal_extent = _get_temporal_extent(sim)
+
+    is_hindcast = stofs_implementation.lower() == "hindcast"
+    notes = (
+        "STOFS 2D Global continuous hindcast (unstructured mesh nodes)"
+        if is_hindcast
+        else "STOFS 2D Global stitched operational forecast"
+    )
 
     metadata = CatalogMetadata(
         crs=4326,
