@@ -80,10 +80,9 @@ def _determine_time_range(
     dt_h = int((fdate - estart).total_seconds() / 3600)
     start = forecast_start + dt_h
 
-    logger.debug("ESTOFS time range: start=%d, total_hours=%d", start, total_hours)
-    times = f_in["time"][start : start + total_hours]
-    time_atts = f_in["time"].__dict__
-
+    if local_pet == 0:
+        logger.debug("[regrid_estofs] Legacy time range: start=%d, total_hours=%d", start, total_hours)
+    times = etime_var[start : start + total_hours]
     return start, len(times), times, time_atts
 
 
