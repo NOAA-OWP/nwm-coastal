@@ -52,7 +52,22 @@ def _determine_time_range(
 ) -> tuple[int, int, NDArray[Any], dict[str, Any]]:
     """Determine the time slice to extract from the input dataset."""
     etime_var = f_in["time"]
-    estart = num2date(etime_var[forecast_start], units=etime_var.units)
+    time_atts = {attr: etime_var.getncattr(attr) for attr in etime_var.ncattrs()}
+
+    # 1. Assembled continuous hindcast: begins directly at index 0
+    if (
+        "is_hindcast_assembled" in f_in.ncattrs()
+        or getattr(f_in, "title", "") == "Continuous STOFS/ESTOFS Reconstructed Hindcast"
+        or "element" not in f_in.variables
+    ):
+        total_hours = min(len(etime_var), length_hrs + 1)
+        times = etime_var[0:total_hours]
+        if local_pet == 0:
+            logger.info(
+                "[regrid_estofs] Using continuous hindcast time range: %d timesteps from index 0",
+                total_hours,
+            )
+        return 0, len(times), times, time_atts
 
     # Round up non-hourly ESTOFS start times
     if estart.minute != 0:
