@@ -38,3 +38,43 @@ sed -i -E "s/^([[:space:]]*ntasks_per_node:).*/\1 ${NTASKS_PER_NODE}/" "$config_
 # Move to the project root directory
 cd "$nwm_coastal_dir"
 
+
+# SCHISM preprocessing workflow execution
+pixi run --frozen -e hpc run-hpc "$HPC_ENV_SCRIPT" \
+  coastal-calibration run \
+  "$config_file" \
+  --start-from schism_forcing_prep --stop-after schism_discharge
+  
+
+exit 0
+
+
+
+
+
+##### Options below explained.
+## -N, --nodes=<minnodes[-maxnodes]>
+##     Request that a minimum of minnodes nodes be allocated to this job.
+##     Number of nodes on which to run (uppercase).
+## -n, --ntasks=<number>
+##     Total number of tasks to run (lowercase).
+## -c, --cpus-per-task=<ncpus>
+##     Request that ncpus be allocated per process. Number of cpus per task.
+## --cores-per-socket=<cores>
+##     Restrict  node  selection to nodes with at least the specified
+##     number of cores per socket.
+## --sockets-per-node=<sockets>
+##     Restrict  node selection to nodes with at least the specified
+##     number of sockets.
+## -t, --time=<time>
+##     Set a limit on the total run time of the job or job step.
+##     Format: "minutes", "minutes:seconds", "hours:minutes:seconds"
+## --mail-type=<types>
+##     Send email notification of <types> for job state changes.
+## -e, --error=<mode>
+##     Specify how stderr is to be redirected. File for batch script's
+##     standard error (default same as the stdout).
+## -o, --output=<mode>
+##     Specify the mode for stdout redirection. File for batch script's
+##     standard output (default name is slum-$jobid.out).
+## -J, --job-name=<jobname>
