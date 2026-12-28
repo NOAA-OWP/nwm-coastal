@@ -871,6 +871,46 @@ def _assemble_stofs_from_fields_nc(
 
                 # Load contiguous node span in one sequential read, then subset in RAM
                 if subset_indices is not None:
+                    idx_start = int(subset_indices[0])
+                    idx_stop = int(subset_indices[-1]) + 1
+                    rel_indices = subset_indices - idx_start
+                    ds_slab = ds_time.isel(node=slice(idx_start, idx_stop)).load()
+                    ds_sub = ds_slab.isel(node=rel_indices)
+
+                    # Regrid onto ref_x/ref_y whenever node count or coordinates differ (259,170 vs 1,231,791)
+                    if ref_x is not None and (len(sub_x) != len(ref_x) or not np.array_equal(sub_x, ref_x)):
+                        from scipy.spatial import cKDTree
+
+                        vals = ds_sub[var_name].values  # shape: (time, node)
+                        wet_mask = ~np.all(np.isnan(vals), axis=0)
+                        tree = cKDTree(np.column_stack([sub_x[wet_mask], sub_y[wet_mask]]))
+                        _, nn_idx = tree.query(np.column_stack([ref_x, ref_y]), k=1)
+                        mapped_vals = vals[:, wet_mask][:, nn_idx]
+
+                        ds_sub = xr.Dataset(
+                            {"waterlevel": (("time", "node"), mapped_vals)},
+                            coords={
+                                "time": ds_sub["time"].values,
+                                "x": ("node", ref_x),
+                                "y": ("node", ref_y),
+                            },
+                        )
+                    else:
+                        ds_sub = ds_sub.assign_coords(x=("node", sub_x), y=("node", sub_y)).rename({var_name: "waterlevel"})
+                else:
+                    ds_sub = ds_time.load().rename({var_name: "waterlevel"})
+
+                cycle_datasets.append(ds_sub)
+
+        logger.info("[stofs assembly] Concatenating %d extracted cycle slices...", len(cycle_datasets))
+        merged_ds = xr.concat(cycle_datasets, dim="time")
+        merged_ds = merged_ds.sortby("time")
+
+        # Deduplicate overlapping boundary hours
+        _, unique_idx = np.unique(merged_ds["time"].values, return_index=True)
+        merged_ds = merged_ds.isel(time=np.sort(unique_idx))
+
+        # Final clip strictly to [start, end]
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
