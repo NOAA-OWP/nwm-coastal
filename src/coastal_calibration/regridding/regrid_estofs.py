@@ -86,7 +86,7 @@ def _determine_time_range(
     return start, len(times), times, time_atts
 
 
-def _regrid_timeseries(
+def _regrid_timeseries_unstructured(
     *,
     f_in: netCDF4.Dataset,
     regrid_field: str,
