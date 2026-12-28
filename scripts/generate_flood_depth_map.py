@@ -238,3 +238,43 @@ def render_floodmap_png(
     return png_path
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Generate a SFINCS flood depth GeoTIFF and topobathy PNG snapshot."
+    )
+    parser.add_argument("--sfincs-config", type=Path, required=True)
+    parser.add_argument("--model-root", type=Path, default=None)
+    parser.add_argument("--dem-path", type=Path, default=None)
+    parser.add_argument("--output-tif", type=Path, default=None)
+    parser.add_argument("--output-png", type=Path, default=None)
+    parser.add_argument("--hmin", type=float, default=0.05)
+    parser.add_argument(
+        "--vmax",
+        type=float,
+        default=3.5,
+        help="Upper flood colorbar limit in m (default: 3.5).",
+    )
+    parser.add_argument(
+        "--include-ocean",
+        action="store_true",
+        help="Also color offshore water depth (DEM < 0).",
+    )
+    parser.add_argument("--title", type=str, default=None)
+    parser.add_argument("--plot-only", action="store_true")
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    model_root, dem_path = _resolve_floodmap_inputs(
+        args.sfincs_config,
+        model_root_override=args.model_root,
+        dem_path_override=args.dem_path,
+        require_dem=not args.plot_only,
+    )
+
+    tif_path = (
+        args.output_tif.resolve()
+        if args.output_tif is not None
+        else (model_root / "floodmap_hmax.tif")
+    )
