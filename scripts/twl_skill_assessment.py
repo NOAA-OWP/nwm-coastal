@@ -318,3 +318,43 @@ def build_skill_comparison_table(
             continue
         mean_vals = {col: float(sub[col].mean(skipna=True)) for col in metric_cols}
         summary_rows.append(
+            {
+                "Station ID": "ALL",
+                "Station Name": "Domain Mean",
+                "Model": model_label,
+                "N": int(sub["N"].sum()),
+                **mean_vals,
+            }
+        )
+    df_full = pd.concat([df, pd.DataFrame(summary_rows)], ignore_index=True)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = out_dir / "twl_skill_summary.csv"
+    md_path = out_dir / "twl_skill_summary.md"
+    png_path = out_dir / "twl_skill_table.png"
+
+    df_full.to_csv(csv_path, index=False, float_format="%.3f")
+    headers = list(df_full.columns)
+    md_lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join(["---"] * len(headers)) + " |",
+    ]
+    for _, r in df_full.iterrows():
+        cells = [
+            f"{val:.3f}" if isinstance(val, float) and np.isfinite(val) else str(val)
+            for val in r
+        ]
+        md_lines.append("| " + " | ".join(cells) + " |")
+    md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    render_skill_table_figure(df_full, png_path, title=event_label, dpi=dpi)
+
+    print(f"Saved skill table CSV -> {csv_path}")
+    print(f"Saved skill table MD  -> {md_path}")
+    print(f"Saved skill table PNG -> {png_path}")
+    return df_full
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Plot NOAA CO-OPS observations vs. SCHISM and SFINCS outputs."
+    )
