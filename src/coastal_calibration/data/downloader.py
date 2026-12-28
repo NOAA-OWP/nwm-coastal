@@ -751,6 +751,46 @@ def _assemble_stofs_from_fields_nc(
         future_map = {
             executor.submit(_download_single_fields_cycle, c_date, c_h, cache_dir, timeout): (c_date, c_h)
             for c_date, c_h in sorted_cycles
+        }
+        for future in as_completed(future_map):
+            cycle_key = future_map[future]
+            try:
+                _, file_path = future.result()
+                cycle_files[cycle_key] = file_path
+                logger.info("[stofs parallel] Ready: %s (cycle %02dZ)", cycle_key[0].strftime("%Y-%m-%d"), cycle_key[1])
+            except Exception as exc:
+                err_msg = f"Failed to acquire cycle {cycle_key}: {exc}"
+                logger.error("[stofs parallel] %s", err_msg)
+                result.failed += 1
+                result.errors.append(err_msg)
+                if raise_on_error:
+                    raise
+
+    if result.failed > 0:
+        return result
+
+    # 3. Spatial subsetting and timeline assembly
+    cycle_datasets: list[xr.Dataset] = []
+    bbox = DOMAIN_BBOX.get(domain_key)
+    subset_indices: np.ndarray | None = None
+    sub_x: np.ndarray | None = None
+    sub_y: np.ndarray | None = None
+    last_n_nodes: int | None = None
+    ref_x: np.ndarray | None = None
+    ref_y: np.ndarray | None = None
+    t_min = np.datetime64(start)
+    t_max = np.datetime64(end)
+
+    try:
+        logger.info("[stofs assembly] Beginning spatial extraction for %d cycles...", len(sorted_cycles))
+
+        for c_date, c_hour in sorted_cycles:
+            fields_nc = cycle_files[(c_date, c_hour)]
+            logger.info("[stofs assembly] Processing cycle %s t%02dz...", c_date.strftime("%Y-%m-%d"), c_hour)
+
+            with xr.open_dataset(fields_nc,drop_variables=["nvel", "nvell", "nbdv", "nbvv", "ibtype", "ibtypee", "neta", "nope"]) as ds:
+                var_name = (
+                    "zeta"
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
