@@ -1303,6 +1303,35 @@ def _download_and_assemble_stofs_grib(
             logger.warning("[stofs] GRIB2 missing for %s. Triggering fallback...", url_p)
             target_fallback_nc = local_path.with_suffix(".nc")
             if _extract_slice_from_fields_nc(target_fallback_nc, url_p, fh, timeout=timeout):
+                successful_slices.append((target_fallback_nc, fh))
+                result.successful += 1
+                downloaded = True
+                slice_manifest.append(
+                    {"forecast_hour": fh, "source": "NETCDF_FALLBACK", "file": target_fallback_nc.name}
+                )
+
+        if not downloaded:
+            result.failed += 1
+            err_msg = f"Failed to acquire STOFS slice from GRIB2 or NetCDF fallback: {url_p}"
+            result.errors.append(err_msg)
+            if raise_on_error:
+                raise RuntimeError(err_msg)
+
+    if result.failed > 0:
+        return result
+
+    final_nc = assemble_stofs_hindcast_nc(
+        slice_paths=[p for p, _ in successful_slices],
+        output_nc=assembled_target,
+        start_time=start,
+        end_time=end,
+        manifest=slice_manifest,
+    )
+    result.file_paths = [final_nc]
+    return result
+
+def get_stofs_product_name(dt: datetime) -> str:
+    """Return 'estofs' for dates before 2023-01-08, else 'stofs_2d_glo'."""
     name_change_date = datetime(2023, 1, 8)
 
     product = "estofs" if start < name_change_date else "stofs_2d_glo"
