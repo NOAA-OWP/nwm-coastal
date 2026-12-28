@@ -120,7 +120,7 @@ def _regrid_timeseries_unstructured(
 
         primary = np.asarray(field_out.data[...])
         backup = np.asarray(field_fallback.data[...])
-        invalid = (primary <= MISSING + 1.0) | ~np.isfinite(primary)
+        invalid = (primary <= MISSING + 1.0) | (primary >= 1e20) | ~np.isfinite(primary)
         primary[invalid] = backup[invalid]
         output[t - start, o_lo:o_hi] = primary
     return output
