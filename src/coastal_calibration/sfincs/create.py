@@ -797,31 +797,31 @@ class CreateDischargeStage(_CreateStageBase):
         # axis_info[0].unit_conversion_factor converts CRS units → meters
         # (e.g. 1.0 for meters, ~0.3048 for US survey feet).
         return float(crs.axis_info[0].unit_conversion_factor)
-
+    @classmethod
     def _snap_to_active_cells(
-        self,
+        cls,
         points: list[tuple[float, float, str]],
         model: Any,
-        max_snap_distance_m: float,
+        max_distance_m: float,
     ) -> list[tuple[float, float, str]]:
-        """Snap discharge points to the nearest active grid cell.
+        """Snap ``(x, y, name)`` points to nearest active grid cell within *max_distance_m*.
 
-        Each point is relocated to the face center of the nearest active
-        cell.  The KDTree distance (in CRS units) is converted to meters
-        before comparing with *max_snap_distance_m*.  Points whose
-        nearest active cell is farther than the threshold are dropped
-        with a warning.
-
-        Returns the list of (x, y, name) tuples on active cells.
+        For each boundary crossing, finds all active cells (``mask == 1``)
+        within ``min(max_distance_m, 250.0)`` meters and picks the cell with
+        the lowest bed elevation ``z`` (so crossings snap into the river
+        channel thalweg whether the channel bed is below sea level ``z < 0``
+        or above sea level ``z >= 0`` on the coastal plain). Falls back to
+        the nearest active cell within ``max_distance_m``.
         """
         import numpy as np
         from scipy.spatial import KDTree
 
         grid_ds = model.quadtree_grid.data
         ugrid = grid_ds.ugrid.grid
-        face_xy = np.column_stack([ugrid.face_x, ugrid.face_y])
+        face_x = np.asarray(ugrid.face_x)
+        face_y = np.asarray(ugrid.face_y)
         mask = grid_ds["mask"].to_numpy()
-        unit_to_m = self._crs_unit_to_meter(ugrid.crs)
+        z_elev = grid_ds["z"].to_numpy()
 
         active_idx = np.where(mask == 1)[0]
         if len(active_idx) == 0:
