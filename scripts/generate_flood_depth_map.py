@@ -158,3 +158,43 @@ def render_floodmap_png(
         # 2. Subtle hillshade overlay to crisp up levees, ridges, and channel banks
         dy, dx = np.gradient(np.nan_to_num(dem, nan=0.0))
         slope = np.pi / 2.0 - np.arctan(np.hypot(dx, dy) * 0.25)
+        aspect = np.arctan2(-dx, dy)
+        shade = np.sin(np.pi / 4.0) * np.sin(slope) + np.cos(np.pi / 4.0) * np.cos(
+            slope
+        ) * np.cos((315.0 * np.pi / 180.0 - np.pi / 2.0) - aspect)
+        ax.imshow(
+            np.clip((shade + 1.0) / 2.0, 0.0, 1.0),
+            extent=extent,
+            origin="upper",
+            cmap="gray",
+            alpha=0.22,
+            interpolation="bilinear",
+            zorder=2,
+        )
+
+        # Mask permanent open water (DEM < 0) if overland_only=True so channels remain visible
+        if overland_only:
+            wet_mask = ~np.isfinite(hmax) | (hmax < hmin) | (dem < 0.0)
+        else:
+            wet_mask = ~np.isfinite(hmax) | (hmax < hmin)
+    else:
+        wet_mask = ~np.isfinite(hmax) | (hmax < hmin)
+
+    wet = np.ma.masked_where(wet_mask, hmax)
+
+    flood_cmap = plt.get_cmap("turbo").copy()
+    norm = mcolors.Normalize(vmin=hmin, vmax=vmax)
+
+    im = ax.imshow(
+        wet,
+        extent=extent,
+        origin="upper",
+        cmap=flood_cmap,
+        norm=norm,
+        alpha=0.82,
+        interpolation="nearest",
+        zorder=3,
+    )
+
+    cbar = fig.colorbar(im, ax=ax, fraction=0.032, pad=0.02, extend="max")
+    label = (
