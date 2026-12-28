@@ -566,8 +566,8 @@ def download_stofs(
 
     Returns
     -------
-    Path
-        Expected path to the STOFS file.
+    DownloadResult
+        Object containing file paths, success/failure counts, and error messages.
     """
     name_change_date = datetime(2023, 1, 8)
     product = "estofs" if start < name_change_date else "stofs_2d_glo"
