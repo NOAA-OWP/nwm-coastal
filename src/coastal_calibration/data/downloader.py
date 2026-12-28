@@ -1227,10 +1227,42 @@ def _download_and_assemble_stofs_grib(
     start: datetime,
     end: datetime,
     output_dir: Path,
-) -> tuple[list[str], list[Path]]:
-    """Build URLs for STOFS water level files."""
-    base_url = "https://noaa-gestofs-pds.s3.amazonaws.com"
-    # STOFS naming convention changed on 2023-01-08
+    timeout: int = 180,
+    raise_on_error: bool = True,
+    chunk_size: int = 1024 * 1024,
+    coastal_domain: str = "atlgulf",
+) -> DownloadResult:
+    """Mode 2: Stitched operational GRIB2 slices with fallback on missing data."""
+    items, assembled_target = _build_stofs_hindcast_plan(
+        start=start,
+        end=end,
+        output_dir=output_dir,
+        coastal_domain=coastal_domain,
+    )
+    result = DownloadResult(source=f"coastal/stofs/{coastal_domain}", total_files=len(items))
+
+    if assembled_target.exists() and assembled_target.stat().st_size > 0:
+        try:
+            with xr.open_dataset(assembled_target) as existing_ds:
+                if "waterlevel" in existing_ds and existing_ds.sizes.get("time", 0) > 0:
+                    logger.info(
+                        "[stofs] Assembled forecast file already exists, skipping download/assembly: %s",
+                        assembled_target,
+                    )
+                    result.successful = existing_ds.sizes["time"]
+                    result.file_paths = [assembled_target]
+                    return result
+        except Exception as exc:
+            logger.warning(
+                "[stofs] Existing file %s is unreadable/incomplete (%s); re-downloading...",
+                assembled_target,
+                exc,
+            )
+
+    successful_slices: list[tuple[Path, int]] = []
+    slice_manifest: list[dict[str, str | int]] = []
+
+    for url_p, url_f, local_path, fh in items:
     name_change_date = datetime(2023, 1, 8)
 
     product = "estofs" if start < name_change_date else "stofs_2d_glo"
