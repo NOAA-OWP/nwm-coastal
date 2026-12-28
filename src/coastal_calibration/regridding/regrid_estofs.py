@@ -484,6 +484,7 @@ def main() -> None:
     parser.add_argument("--cycle-date", required=True, help="Cycle date (YYYYMMDD)")
     parser.add_argument("--cycle-time", required=True, help="Cycle time (HHMM)")
     parser.add_argument("--length-hrs", type=int, default=180, help="Forecast length in hours")
+    parser.add_argument("--field", default="zeta", help="Variable name to regrid")
     args = parser.parse_args()
 
     regrid_estofs(
