@@ -326,7 +326,20 @@ def _build_meteo_entry(
 
     # Both NWM Retrospective and Analysis LDASIN files use the same
     # Lambert Conformal Conic (LCC) projected grid with coordinates in meters.
-    crs = "+proj=lcc +lat_0=40 +lon_0=-97 +lat_1=30 +lat_2=60 +x_0=0 +y_0=0 +R=6370000 +units=m +no_defs=True"
+    domain = getattr(sim, "coastal_domain", "atlgulf").lower()
+
+    if domain == "prvi":
+        crs = (
+            "+proj=lcc +units=m +a=6370000.0 +b=6370000.0 +lat_1=18.1 +lat_2=18.1 "
+            "+lat_0=18.1 +lon_0=-65.91 +x_0=0 +y_0=0 +k_0=1.0 +no_defs=True"
+        )
+    elif domain in ("hi", "hawaii"):
+        crs = (
+            "+proj=lcc +lat_0=20.6 +lon_0=-157.42 +lat_1=10.0 +lat_2=30.0 "
+            "+x_0=0 +y_0=0 +R=6370000 +units=m +no_defs=True"
+        )
+    else:
+        crs = "+proj=lcc +lat_0=40 +lon_0=-97 +lat_1=30 +lat_2=60 +x_0=0 +y_0=0 +R=6370000 +units=m +no_defs=True"
 
     # Determine source URL based on meteo source
     if meteo_source == "nwm_retro":
