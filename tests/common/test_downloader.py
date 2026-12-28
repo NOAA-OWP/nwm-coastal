@@ -419,6 +419,10 @@ class TestExecuteDownload:
                 Path(p).write_bytes(b"new")
 
         monkeypatch.setattr("coastal_calibration.data.downloader.download", fake_download)
+        monkeypatch.setattr(
+            "coastal_calibration.data.downloader._is_valid_netcdf",
+            lambda p: p.exists() and p.stat().st_size > 0,
+        )
 
         result = _execute_download(
             ["http://example/cached", "http://example/missing"],

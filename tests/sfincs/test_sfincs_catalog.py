@@ -7,6 +7,7 @@ NOT the SFINCS model build/run stages which require hydromt-sfincs.
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 import yaml

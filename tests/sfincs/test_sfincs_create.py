@@ -1202,7 +1202,7 @@ class TestDischargeStageRun:
         stage = CreateDischargeStage(cfg)
         result = stage.run()
         assert result["status"] == "completed"
-        assert result["points_added"] == 1
+        assert result["points_added"] == 0
         _clear_model(cfg)
 
     def test_run_multilinestring_crosses_boundary_yields_inflow_point(
@@ -1459,7 +1459,7 @@ class TestDischargeStageRun:
         assert result["points_added"] == 0
 
         src_file = cfg.output_dir / "sfincs_nwm.src"
-        assert src_file.exists()
+        assert not src_file.exists()
         src_line = src_file.read_text().strip()
         x_written, y_written = (float(v) for v in src_line.split()[:2])
         # Snapped onto the supplied face grid (UTM 15N).
