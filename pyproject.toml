@@ -109,19 +109,41 @@ build.targets.wheel.packages = [
 version.source = "vcs"
 
 [tool.pixi.environments]
-# `dev` installs every binary (SCHISM, SFINCS, predict_tide) and every
-# Python dep needed to develop, test, and run the package. Cluster
-# wrappers under docs/getting-started/cluster-install.md activate
-# `.pixi/envs/dev/` directly, so this env name is load-bearing.
-# Run tasks here with `pixi r -e dev <task>`.
 dev = { features = [ "dev", "models", "plot", "test", "py313" ] }
-# CI matrix across Python versions; same composition as dev minus the
-# notebook/changelog tooling. CI runs `pixi r -e test311 test` etc.
 test311 = { features = [ "test", "models", "plot", "py311" ] }
 test313 = { features = [ "test", "models", "plot", "py313" ] }
 typecheck = { features = [ "typecheck", "models", "plot", "test", "py313" ] }
 lint = { features = [ "lint", "py313" ], no-default-feature = true }
 docs = { features = [ "docs", "py313" ] }
+
+# HPC environment: isolated from OpenMPI-pinned features
+hpc = { features = [ "hpc", "plot", "test" ] }
+
+[tool.pixi.feature.hpc.dependencies]
+python = "~=3.13.0"
+proj = "*"
+libgdal-core = "*"
+pip = "*"
+setuptools = "*"
+wheel = "*"
+cython = ">=3.0"
+libblas = "*"
+libcblas = "*"
+liblapack = "*"
+openblas = "*"
+
+[tool.pixi.feature.hpc.pypi-dependencies]
+# Keep pure Python packages that were inside the models feature
+hydromt-sfincs = { git = "https://github.com/Deltares/hydromt_sfincs", rev = "41aac0a3980fc2714ec28eafb0463d40abfc979a" }
+hydromt = ">=1.3"
+icechunk = ">=1.0.2"
+dotenv = "*"
+pyTMD = ">=3"
+timescale = "*"
+
+[tool.pixi.feature.hpc.tasks]
+run-hpc = "bash scripts/bootstrap_hpc_env.sh"
+build-hpc = "bash -c 'source \"$1\" && cmake -B build-hpc coastal_models/schism && cmake --build build-hpc' --"
 
 [tool.pixi.feature.dev.tasks]
 # Preview unreleased changes without writing to CHANGELOG.md
@@ -155,8 +177,8 @@ spell = "codespell -w"
 # bundled sources under coastal_models/. Tide predictions are handled in
 # pure Python via pyTMD (see models.pypi-dependencies below) — no Fortran
 # tide binary is bundled or required.
-schism = { path = "coastal_models/schism" }
-sfincs = { path = "coastal_models/sfincs" }
+# schism = { path = "coastal_models/schism" }
+# sfincs = { path = "coastal_models/sfincs" }
 # Force MPI (OpenMPI) build variants so ESMF/esmpy runs with parallel support.
 # Without the build constraint, conda-forge resolves the nompi variants.
 # On WCOSS2, system Cray MPICH is used via schism_exe + build_isolated_env.
@@ -252,8 +274,7 @@ coastal_calibration = { path = ".", editable = true }
 
 [tool.pixi.workspace]
 channels = [ "conda-forge" ]
-platforms = [ "linux-64", "osx-arm64" ]
-preview = [ "pixi-build" ]
+platforms = [ "linux-64"]
 
 [tool.ruff]
 target-version = "py311"
