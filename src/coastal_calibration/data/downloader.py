@@ -791,6 +791,46 @@ def _assemble_stofs_from_fields_nc(
             with xr.open_dataset(fields_nc,drop_variables=["nvel", "nvell", "nbdv", "nbvv", "ibtype", "ibtypee", "neta", "nope"]) as ds:
                 var_name = (
                     "zeta"
+                    if "zeta" in ds
+                    else ("water_level" if "water_level" in ds else list(ds.data_vars.keys())[0])
+                )
+                x_coord = "x" if "x" in ds.coords else "longitude"
+                y_coord = "y" if "y" in ds.coords else "latitude"
+
+                #  Recompute node mask on first cycle OR if global mesh node count changes
+                #    (e.g., ESTOFS -> STOFS-2D-Global transition on 2023-01-08)
+                n_nodes = ds.sizes["node"]
+                if bbox is not None and (subset_indices is None or last_n_nodes != n_nodes):
+                    logger.info(
+                        "[stofs assembly] Computing spatial bbox node mask for domain '%s' (n_nodes=%d)...",
+                        domain_key,
+                        n_nodes,
+                    )
+                    lons = ds[x_coord].values
+                    lons = np.where(lons > 180.0, lons - 360.0, lons)
+                    lats = ds[y_coord].values
+
+                    lon_min, lon_max, lat_min, lat_max = bbox
+                    node_mask = (
+                        (lons >= lon_min)
+                        & (lons <= lon_max)
+                        & (lats >= lat_min)
+                        & (lats <= lat_max)
+                    )
+                    subset_indices = np.where(node_mask)[0]
+                    sub_x = lons[subset_indices]
+                    sub_y = lats[subset_indices]
+                    last_n_nodes = n_nodes
+
+                    # Lock the first cycle's node coordinates as the common target mesh
+                    if ref_x is None:
+                        ref_x = sub_x.copy()
+                        ref_y = sub_y.copy()
+
+                    logger.info("[stofs assembly] Clipped global mesh from %d to %d nodes.", len(lons), len(subset_indices))
+
+                # 2. Slice TIME first to read only the hours needed from this file
+                cycle_init = np.datetime64(c_date + timedelta(hours=c_hour))
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
