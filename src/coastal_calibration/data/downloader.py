@@ -1357,8 +1357,15 @@ def get_stofs_path(
     mode : {'forecast', 'hindcast'}, optional
         Implementation mode, by default 'forecast'.
 
-    url = f"{base_url}/{product}.{date_str}/{product}.t{hour_str}z.fields.cwl.nc"
-    filepath = get_stofs_path(start, output_dir)
+    Returns
+    -------
+    Path
+        Path to the assembled STOFS NetCDF file.
+    """
+    out_path = Path(output_dir).expanduser().resolve()
+    date_str = start.strftime("%Y%m%d")
+    product = get_stofs_product_name(start)
+    domain_key = coastal_domain.lower().strip()
 
     return [url], [filepath]
 
