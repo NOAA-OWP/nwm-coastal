@@ -358,3 +358,43 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Plot NOAA CO-OPS observations vs. SCHISM and SFINCS outputs."
     )
+    parser.add_argument(
+        "--schism-config",
+        type=Path,
+        required=True,
+        help="Path to the SCHISM YAML configuration file (e.g., Ida_schism.yaml).",
+    )
+    parser.add_argument(
+        "--sfincs-config",
+        type=Path,
+        required=True,
+        help="Path to the SFINCS YAML configuration file (e.g., Ida_sfincs.yaml).",
+    )
+    parser.add_argument(
+        "--skill-assessment-output-dir",
+        type=Path,
+        required=True,
+        help="Directory where skill assessment comparison figures and tables will be saved.",
+    )
+    parser.add_argument(
+        "--plot-start",
+        type=str,
+        default=None,
+        help=(
+            "Start of event window to plot in UTC (e.g., '2021-08-28 00:00' or "
+            "'2021-08-28T00:00:00'). Defaults to simulation start_date (includes spin-up)."
+        ),
+    )
+    parser.add_argument(
+        "--plot-end",
+        type=str,
+        default=None,
+        help=(
+            "End of event window to plot in UTC (e.g., '2021-09-01 00:00' or "
+            "'2021-09-01T00:00:00'). Defaults to simulation start_date + duration_hours."
+        ),
+    )
+    parser.add_argument(
+        "--event-label",
+        type=str,
+        default=None,
