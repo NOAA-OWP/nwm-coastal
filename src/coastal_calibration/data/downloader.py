@@ -510,6 +510,8 @@ def _build_nwm_ana_streamflow_urls(
 
     return urls, paths
 
+def get_stofs_hindcast_cycles(start: datetime, end: datetime) -> list[tuple[datetime, list[int]]]:
+    """Calculate the 6-hourly cycles and forecast hours (f000..f005) needed to cover [start, end].
 
 def get_stofs_path(start: datetime, output_dir: Path) -> Path:
     """Get the expected local path for a STOFS file.
