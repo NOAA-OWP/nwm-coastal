@@ -523,55 +523,62 @@ def _build_coastal_stofs_entry(
         source_url="https://noaa-gestofs-pds.s3.amazonaws.com",
         source_license="Public Domain",
         source_version="operational",
-        notes="STOFS 2D Global water level fields",
+        notes=notes,
     )
 
     data_adapter = DataAdapter(
         rename={
             "zeta": "waterlevel",
             "cwl": "waterlevel",
+            "ELEV_surface": "waterlevel",
         },
     )
 
-    # Use a dict driver to pass ``drop_variables``.  The STOFS netCDF
-    # (ADCIRC output) contains UGRID-like mesh topology variables
-    # (``adcirc_mesh``, ``element``) that cause xugrid to fail because
-    # ADCIRC uses 1-based face-node indexing while UGRID requires 0-based.
-    # We also drop the scalar ``nvel`` which clashes with the ``nvel``
-    # dimension.  Only the node coordinates (``x``, ``y``) and the water
-    # level variable (``zeta``/``cwl``) are needed.
-    #
-    # The boundary-topology variables (``nvell``, ``ibtype``, ``nbvv``,
-    # ``max_nvell``) and the bathymetry (``depth``) are also dropped
-    # because they are unused and would inflate memory for the
-    # ~12-million-node STOFS mesh.
-    driver: dict[str, Any] = {
-        "name": "geodataset_xarray",
-        "options": {
-            "drop_variables": [
-                "nvel",
-                "adcirc_mesh",
-                "element",
-                "mesh",
-                "nvell",
-                "ibtype",
-                "nbvv",
-                "max_nvell",
-                "depth",
-            ],
-        },
-    }
+    # Check on disk if the assembled file is a 2D regular grid (forecast GRIB2)
+    # vs a 1D unstructured node set (hindcast NetCDF).
+    full_path = download_dir / uri
+    is_2d_raster = False
+    if full_path.exists():
+        import xarray as xr
+
+        with xr.open_dataset(full_path) as ds:
+            vname = next((v for v in ("waterlevel", "ELEV_surface", "zeta", "cwl") if v in ds), None)
+            if vname is not None and ds[vname].ndim == 3:
+                is_2d_raster = True
+    elif not is_hindcast:
+        is_2d_raster = True
+
+    if is_2d_raster:
+        data_type: DataType = "RasterDataset"
+        driver: str | dict[str, Any] = "raster_xarray"
+    else:
+        data_type = "GeoDataset"
+        driver = {
+            "name": "geodataset_xarray",
+            "options": {
+                "drop_variables": [
+                    "nvel",
+                    "adcirc_mesh",
+                    "element",
+                    "mesh",
+                    "nvell",
+                    "ibtype",
+                    "nbvv",
+                    "max_nvell",
+                    "depth",
+                ],
+            },
+        }
 
     return CatalogEntry(
         name="stofs_waterlevel",
-        data_type="GeoDataset",
+        data_type=data_type,
         driver=driver,
         uri=uri,
         metadata=metadata,
         data_adapter=data_adapter,
         version=temporal_extent[0][:10],
     )
-
 
 def _build_coastal_glofs_entry(
     sim: SimulationConfig,
