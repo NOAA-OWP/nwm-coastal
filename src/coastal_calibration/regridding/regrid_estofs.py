@@ -144,9 +144,6 @@ def regrid_estofs(
     bnd_lons = np.asarray([c[0] for c in bnd_coords])
     bnd_lats = np.asarray([c[1] for c in bnd_coords])
 
-    # Bbox of destination boundary nodes — used to subset the very large
-    # global STOFS mesh down to the relevant region before handing it to
-    # ESMF.  This keeps memory and setup cost manageable.
     dst_bbox = (
         float(bnd_lons.min()),
         float(bnd_lats.min()),
