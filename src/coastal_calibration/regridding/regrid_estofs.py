@@ -375,6 +375,46 @@ def regrid_estofs(
         # -------------------------------------------------------------
         # OPTION B: Unstructured Triangular Mesh (*.fields.cwl.nc)
         # -------------------------------------------------------------
+        else:
+            if local_pet == 0:
+                logger.info("[regrid_estofs] Option B: Unstructured ADCIRC Mesh detected")
+
+            locstream_out = build_locstream(bnd_lons, bnd_lats)
+            field_out = ESMF.Field(locstream_out, name="OpenBoundary")
+            field_fallback = ESMF.Field(locstream_out, name="OpenBoundaryFallback")
+            o_lo = locstream_out._global_lower
+            o_hi = locstream_out._global_upper
+
+            src_lon = f_in["x"][:]
+            src_lat = f_in["y"][:]
+            src_elements = f_in["element"][:]
+            src_start_index = int(getattr(f_in["element"], "start_index", 1))
+
+            src_mesh, src_keep_idx = build_unstructured_mesh(
+                src_lon,
+                src_lat,
+                src_elements,
+                start_index=src_start_index,
+                bbox=dst_bbox,
+                bbox_buffer_deg=2.0,
+            )
+
+            n_src_kept = len(src_keep_idx)
+            if local_pet == 0:
+                logger.info(
+                    "STOFS source mesh: %d/%d nodes kept after bbox filter",
+                    n_src_kept,
+                    len(src_lon),
+                )
+
+            field_in = ESMF.Field(src_mesh, name="EstofsIn", meshloc=ESMF.MeshLoc.NODE)
+
+            bilinear = Regridder(
+                field_in,
+                field_out,
+                method=ESMF.RegridMethod.BILINEAR,
+                unmapped_action=ESMF.UnmappedAction.IGNORE,
+            )
 
         bilinear.destroy()
         nearest.destroy()
