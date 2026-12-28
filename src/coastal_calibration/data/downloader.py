@@ -1225,6 +1225,7 @@ def assemble_stofs_hindcast_nc(
 
 def _download_and_assemble_stofs_grib(
     start: datetime,
+    end: datetime,
     output_dir: Path,
 ) -> tuple[list[str], list[Path]]:
     """Build URLs for STOFS water level files."""
