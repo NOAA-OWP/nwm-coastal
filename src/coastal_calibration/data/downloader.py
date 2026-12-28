@@ -997,7 +997,45 @@ def _build_stofs_hindcast_plan(
     return items, assembled_target
 
 
-def _build_stofs_urls(
+def _extract_slice_from_fields_nc(
+    target_nc_path: Path,
+    source_url_p: str,
+    fh: int,
+    timeout: int = 180,
+) -> bool:
+    """Extract a single hourly slice from global fields NetCDF by explicit UTC timestamp matching."""
+    try:
+        url_parts = source_url_p.split("/")
+        filename = url_parts[-1]
+        date_folder = url_parts[-2]
+        product = filename.split(".")[0]
+        cycle = filename.split(".")[1]
+
+        cache_dir = target_nc_path.parent / ".fields_cache"
+        cycle_h = int(cycle.replace("t", "").replace("z", ""))
+        date_digits = date_folder.split(".")[-1]
+        c_date = datetime.strptime(date_digits, "%Y%m%d")
+
+        cached_file = _get_fields_nc_file(c_date, cycle_h, cache_dir, timeout=timeout)
+        target_valid_dt = np.datetime64(c_date + timedelta(hours=cycle_h + fh), "ns")
+
+        with xr.open_dataset(cached_file) as ds:
+            var_name = (
+                "zeta"
+                if "zeta" in ds
+                else ("water_level" if "water_level" in ds else list(ds.data_vars.keys())[0])
+            )
+            times = ds["time"].values
+            time_diffs = np.abs(times - target_valid_dt)
+            best_idx = int(np.argmin(time_diffs))
+
+            if time_diffs[best_idx] > np.timedelta64(30, "m"):
+                logger.error(
+                    "[stofs fallback] Timestamp %s not found in %s",
+                    str(target_valid_dt),
+                    cached_file.name,
+                )
+                return False
     start: datetime,
     output_dir: Path,
 ) -> tuple[list[str], list[Path]]:
