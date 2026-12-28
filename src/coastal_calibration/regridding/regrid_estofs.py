@@ -456,7 +456,6 @@ def regrid_estofs(
     # Gather distributed rank arrays to root
     output = gather_reduce(output, global_shape=(nt, len(bnd_coords)))
 
-    # Write output on root rank
     if local_pet == 0:
         if output is None:
             msg = "gather_reduce returned None on root rank"
