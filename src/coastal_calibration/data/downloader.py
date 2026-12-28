@@ -1263,6 +1263,46 @@ def _download_and_assemble_stofs_grib(
     slice_manifest: list[dict[str, str | int]] = []
 
     for url_p, url_f, local_path, fh in items:
+        nc_pre_extracted = local_path.with_suffix(".nc")
+        if nc_pre_extracted.exists() and nc_pre_extracted.stat().st_size > 0:
+            successful_slices.append((nc_pre_extracted, fh))
+            result.successful += 1
+            slice_manifest.append(
+                {"forecast_hour": fh, "source": "NETCDF_FALLBACK", "file": nc_pre_extracted.name}
+            )
+            continue
+
+        if local_path.exists() and local_path.stat().st_size > 0:
+            successful_slices.append((local_path, fh))
+            result.successful += 1
+            slice_manifest.append(
+                {"forecast_hour": fh, "source": "OPERATIONAL_GRIB2", "file": local_path.name}
+            )
+            continue
+
+        tmp_path = local_path.with_suffix(".tmp")
+        tmp_path.unlink(missing_ok=True)
+        downloaded = False
+
+        for url in [url_p, url_f]:
+            try:
+                download([url], [tmp_path], timeout=timeout, raise_status=True, chunk_size=chunk_size)
+                if tmp_path.exists() and tmp_path.stat().st_size > 0:
+                    tmp_path.replace(local_path)
+                    successful_slices.append((local_path, fh))
+                    result.successful += 1
+                    downloaded = True
+                    slice_manifest.append(
+                        {"forecast_hour": fh, "source": "OPERATIONAL_GRIB2", "file": local_path.name}
+                    )
+                    break
+            except Exception:
+                tmp_path.unlink(missing_ok=True)
+
+        if not downloaded:
+            logger.warning("[stofs] GRIB2 missing for %s. Triggering fallback...", url_p)
+            target_fallback_nc = local_path.with_suffix(".nc")
+            if _extract_slice_from_fields_nc(target_fallback_nc, url_p, fh, timeout=timeout):
     name_change_date = datetime(2023, 1, 8)
 
     product = "estofs" if start < name_change_date else "stofs_2d_glo"
