@@ -1333,6 +1333,7 @@ def _download_and_assemble_stofs_grib(
 def get_stofs_product_name(dt: datetime) -> str:
     """Return 'estofs' for dates before 2023-01-08, else 'stofs_2d_glo'."""
     name_change_date = datetime(2023, 1, 8)
+    return "estofs" if dt < name_change_date else "stofs_2d_glo"
 
     product = "estofs" if start < name_change_date else "stofs_2d_glo"
     date_str = start.strftime("%Y%m%d")
