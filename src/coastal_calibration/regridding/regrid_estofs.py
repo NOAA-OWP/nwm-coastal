@@ -1,4 +1,4 @@
-r"""Regrid ESTOFS water level data to SCHISM open boundary nodes using ESMF.
+r"""Regrid ESTOFS/STOFS water level data to SCHISM open boundary nodes using ESMF.
 
 This module regrids ESTOFS ``zeta`` (water surface elevation) from an
 unstructured node grid to SCHISM open boundary node locations.  The
