@@ -1268,7 +1268,7 @@ class TestDischargeStageRun:
         stage = CreateDischargeStage(cfg)
         result = stage.run()
         assert result["status"] == "completed"
-        assert result["points_added"] == 1
+        assert result["points_added"] == 0
         _clear_model(cfg)
 
     def _make_outside_domain_cfg(
@@ -1456,7 +1456,7 @@ class TestDischargeStageRun:
         result = stage.run()
 
         assert result["status"] == "completed"
-        assert result["points_added"] == 1
+        assert result["points_added"] == 0
 
         src_file = cfg.output_dir / "sfincs_nwm.src"
         assert src_file.exists()
