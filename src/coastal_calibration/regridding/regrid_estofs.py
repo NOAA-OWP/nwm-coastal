@@ -107,7 +107,6 @@ def _regrid_timeseries_unstructured(
     for t in range(start, start + nt):
         raw = f_in[regrid_field][t]
         local_data = np.asarray(raw)[src_keep_idx].astype(np.float64, copy=False)
-        # Replace fill values with 0 so they don't pollute bilinear sums
         local_data[local_data <= MISSING + 1.0] = 0.0
         field_in.data[...] = local_data
 
