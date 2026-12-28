@@ -295,6 +295,46 @@ def regrid_estofs(
                     & (src_lons_2d <= dst_bbox[2] + buf)
                     & (src_lats_2d >= dst_bbox[1] - buf)
                     & (src_lats_2d <= dst_bbox[3] + buf)
+                )
+
+                row_idx = np.where(mask_bbox.any(axis=1))[0]
+                col_idx = np.where(mask_bbox.any(axis=0))[0]
+                if len(row_idx) == 0 or len(col_idx) == 0:
+                    r_min, r_max = 0, src_lons_2d.shape[0]
+                    c_min, c_max = 0, src_lons_2d.shape[1]
+                else:
+                    r_min, r_max = max(0, row_idx.min() - 1), min(src_lons_2d.shape[0], row_idx.max() + 2)
+                    c_min, c_max = max(0, col_idx.min() - 1), min(src_lons_2d.shape[1], col_idx.max() + 2)
+
+                sub_lons = np.ascontiguousarray(src_lons_2d[r_min:r_max, c_min:c_max], dtype=np.float64)
+                sub_lats = np.ascontiguousarray(src_lats_2d[r_min:r_max, c_min:c_max], dtype=np.float64)
+
+                grid_shape = np.array([sub_lons.shape[1], sub_lons.shape[0]])
+                src_grid = ESMF.Grid(
+                    max_index=grid_shape,
+                    coord_sys=ESMF.CoordSys.SPH_DEG,
+                    staggerloc=ESMF.StaggerLoc.CENTER,
+                )
+
+                # Query the local decomposition bounds for this MPI rank
+                x_lb, y_lb = src_grid.lower_bounds[ESMF.StaggerLoc.CENTER]
+                x_ub, y_ub = src_grid.upper_bounds[ESMF.StaggerLoc.CENTER]
+
+                # Assign coordinates to the local slice owned by this MPI rank
+                grid_x = src_grid.get_coords(0, staggerloc=ESMF.StaggerLoc.CENTER)
+                grid_y = src_grid.get_coords(1, staggerloc=ESMF.StaggerLoc.CENTER)
+                grid_x[...] = sub_lons.T[x_lb:x_ub, y_lb:y_ub]
+                grid_y[...] = sub_lats.T[x_lb:x_ub, y_lb:y_ub]
+
+                field_in = ESMF.Field(src_grid, name="EstofsIn", staggerloc=ESMF.StaggerLoc.CENTER)
+
+                bilinear = Regridder(
+                    field_in,
+                    field_out,
+                    method=ESMF.RegridMethod.BILINEAR,
+                    unmapped_action=ESMF.UnmappedAction.IGNORE,
+                )
+                nearest = Regridder(
 
         bilinear.destroy()
         nearest.destroy()
