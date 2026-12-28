@@ -198,6 +198,46 @@ def regrid_estofs(
                         "[regrid_estofs] Option A1: Unstructured Node List detected (%d nodes). "
                         "Using spatial KD-Tree for boundary interpolation.",
                         len(raw_lon),
+                    )
+
+                from scipy.spatial import cKDTree
+                
+                # Use build_locstream to get the exact MPI rank partition bounds
+                locstream_out = build_locstream(bnd_lons, bnd_lats)
+                o_lo = locstream_out._global_lower
+                o_hi = locstream_out._global_upper
+                locstream_out.destroy()
+
+
+                buf = 2.0
+                node_mask = (
+                    (raw_lon >= dst_bbox[0] - buf)
+                    & (raw_lon <= dst_bbox[2] + buf)
+                    & (raw_lat >= dst_bbox[1] - buf)
+                    & (raw_lat <= dst_bbox[3] + buf)
+                )
+                sub_indices = np.where(node_mask)[0]
+                if len(sub_indices) == 0:
+                    sub_indices = np.arange(len(raw_lon))
+
+                crop_lons = raw_lon[sub_indices]
+                crop_lats = raw_lat[sub_indices]
+
+                output = np.zeros((nt, len(bnd_lons)), dtype=np.float64)
+
+                if o_hi > o_lo:
+                    rank_bnd_lons = bnd_lons[o_lo:o_hi]
+                    rank_bnd_lats = bnd_lats[o_lo:o_hi]
+
+                    tree = cKDTree(np.column_stack((crop_lons, crop_lats)))
+                    k_neighbors = min(4, len(crop_lons))
+                    dists, nn_indices = tree.query(
+                        np.column_stack((rank_bnd_lons, rank_bnd_lats)),
+                        k=k_neighbors,
+                        workers=1,
+                    )
+
+                    eps = 1e-12
 
         output = _regrid_timeseries(
             f_in=f_in,
