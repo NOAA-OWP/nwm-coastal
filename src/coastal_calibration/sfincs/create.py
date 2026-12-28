@@ -925,31 +925,22 @@ class CreateDischargeStage(_CreateStageBase):
 
     @classmethod
     def _inflow_intersection_point(cls, geom: Any, aoi_polygon: Any) -> tuple[float, float] | None:
-        """Pick the discharge point on (or near) the AOI boundary for *geom*.
+        """Pick the inflow discharge point where *geom* enters *aoi_polygon*.
 
         Strategy:
 
         1. Compute the intersection of the flowline with the AOI's
-           boundary. The result is a ``Point``, ``MultiPoint``, or — in
-           degenerate cases — a ``GeometryCollection``; we collapse it
-           to a flat list of points.
-        2. If there is exactly one crossing, that's the discharge point.
-        3. If there are multiple crossings, pick the one closest to the
-           *upstream* end of the line. The upstream end is identified
-           by membership: the line endpoint that lies *outside* the
-           AOI is upstream; the one *inside* is downstream.
-        4. If the line never crosses the boundary (entirely inside or
-           entirely outside the AOI), fall back to whichever line
-           endpoint sits closest to the AOI boundary. The downstream
-           snap step then moves it onto the nearest active grid cell
-           (or drops it when the snap distance is exceeded).
-
-        TODO: When the line crosses the boundary multiple times **and**
-        both endpoints fall outside the AOI (the line passes through
-        without terminating inside), flow direction cannot be inferred
-        from endpoint membership alone. A robust solution would
-        consult NWM stream order or DEM-derived flow direction. For
-        the walkthrough demo data this case does not arise.
+           boundary and collapse it to a flat list of ``Point``s.
+        2. Verify flow enters the domain from outside: the upstream
+           endpoint (``first_pt``) must lie *outside* ``aoi_polygon``
+           and the downstream endpoint (``last_pt``) must lie *inside*.
+           Interior reaches (both endpoints inside), exterior reaches
+           (both endpoints outside), and outflowing reaches (starting
+           inside and exiting outside) return ``None`` so they are
+           skipped rather than double-counted.
+        3. If there is a single valid inflow crossing, return it. If
+           there are multiple crossings, pick the one closest to the
+           upstream endpoint.
         """
         if geom is None or geom.is_empty:
             return None
