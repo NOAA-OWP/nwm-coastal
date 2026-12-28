@@ -949,24 +949,26 @@ class CreateDischargeStage(_CreateStageBase):
         crossings = geom.intersection(boundary)
         points = cls._collapse_to_points(crossings) if not crossings.is_empty else []
 
+        if not points:
+            return None
+
+        first_pt, last_pt = cls._line_extreme_endpoints(geom)
+        first_in = aoi_polygon.contains(first_pt)
+        last_in = aoi_polygon.contains(last_pt)
+
+        # Only accept true upstream inflows (starts outside AOI, terminates inside AOI)
+        if first_in or not last_in:
+            return None
+
         if len(points) == 1:
             p = points[0]
             return (float(p.x), float(p.y))
 
-        if len(points) > 1:
-            chosen = cls._pick_upstream_crossing(geom, aoi_polygon, points)
-            if chosen is not None:
-                return (float(chosen.x), float(chosen.y))
+        chosen = cls._pick_upstream_crossing(geom, aoi_polygon, points)
+        if chosen is not None:
+            return (float(chosen.x), float(chosen.y))
 
-        # No usable boundary crossing — fall back to the line endpoint
-        # closest to the boundary. The snap step downstream will move
-        # the chosen point onto the nearest active grid cell, or drop
-        # it if it is farther than ``max_snap_distance_m``.
-        first_pt, last_pt = cls._line_extreme_endpoints(geom)
-        closer: Point = (
-            first_pt if boundary.distance(first_pt) <= boundary.distance(last_pt) else last_pt
-        )
-        return (float(closer.x), float(closer.y))
+        return None
 
     def run(self) -> dict[str, Any]:
         """Extract flowpath outlets from GeoJSON and add as discharge points."""
@@ -1018,9 +1020,7 @@ class CreateDischargeStage(_CreateStageBase):
         # (aoi_simplify_neck_m > 0 in the config). The cleaned polygon
         # matches the actual model domain, so flowpath-boundary
         # intersections line up with cells SFINCS will simulate.
-        cleaned_aoi = cfg.output_dir / "aoi_cleaned.geojson"
-        aoi_path_for_intersection = cleaned_aoi if cleaned_aoi.exists() else cfg.aoi
-        aoi_gdf: gpd.GeoDataFrame = gpd.read_file(str(aoi_path_for_intersection))
+        aoi_gdf: gpd.GeoDataFrame = gpd.read_file(str(cfg.aoi))
         if aoi_gdf.crs is not None and aoi_gdf.crs != model_crs:
             aoi_gdf = aoi_gdf.to_crs(model_crs)
         aoi_polygon = aoi_gdf.union_all()
