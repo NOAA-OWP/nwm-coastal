@@ -601,6 +601,7 @@ def _execute_download(
     source_name: str,
     timeout: int,
     raise_on_error: bool,
+    max_retries: int = 3,
 ) -> DownloadResult:
     """Download *urls* to *file_paths* atomically via ``.tmp`` rename.
 
@@ -625,47 +626,67 @@ def _execute_download(
         file_paths=list(file_paths),
     )
 
-    pending_urls: list[str] = []
-    pending_finals: list[Path] = []
+    pending: list[tuple[str, Path]] = []
     for url, final_path in zip(urls, file_paths, strict=True):
-        if final_path.exists() and final_path.stat().st_size > 0:
+        if _is_valid_netcdf(final_path):
             result.successful += 1
         else:
-            pending_urls.append(url)
-            pending_finals.append(final_path)
+            final_path.unlink(missing_ok=True)
+            pending.append((url, final_path))
 
-    if not pending_urls:
+    if not pending:
         return result
 
-    tmp_paths = [p.with_suffix(p.suffix + ".tmp") for p in pending_finals]
-    for tmp_path in tmp_paths:
-        tmp_path.parent.mkdir(parents=True, exist_ok=True)
-        # Clear any stale .tmp leftover from a previous interrupted run.
-        tmp_path.unlink(missing_ok=True)
-
-    # 8 mb chunk size is reasonable for large files like STOFS (~12 GB)
-    # while not causing too much overhead for smaller files.
     chunk_size = 8 * 1024 * 1024
-    try:
-        download(
-            pending_urls,
-            tmp_paths,
-            timeout=timeout,
-            raise_status=raise_on_error,
-            chunk_size=chunk_size,
-        )
-    except Exception as e:
-        result.errors.append(str(e))
+    for attempt in range(1, max_retries + 1):
+        if not pending:
+            break
 
-    for url, tmp_path, final_path in zip(pending_urls, tmp_paths, pending_finals, strict=True):
-        if not tmp_path.exists() or tmp_path.stat().st_size == 0:
-            result.failed += 1
-            if not result.errors:
-                result.errors.append(f"Failed to download: {url}")
+        pending_urls = [u for u, _ in pending]
+        pending_finals = [p for _, p in pending]
+        tmp_paths = [p.with_suffix(p.suffix + ".tmp") for p in pending_finals]
+
+        for tmp_path in tmp_paths:
+            tmp_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_path.unlink(missing_ok=True)
-        else:
-            tmp_path.replace(final_path)
-            result.successful += 1
+
+        try:
+            download(
+                pending_urls,
+                tmp_paths,
+                timeout=timeout,
+                raise_status=False,
+                chunk_size=chunk_size,
+            )
+        except Exception as e:
+            if attempt == max_retries:
+                result.errors.append(str(e))
+
+        still_pending: list[tuple[str, Path]] = []
+        for url, tmp_path, final_path in zip(pending_urls, tmp_paths, pending_finals, strict=True):
+            if _is_valid_netcdf(tmp_path):
+                tmp_path.replace(final_path)
+                result.successful += 1
+            else:
+                tmp_path.unlink(missing_ok=True)
+                still_pending.append((url, final_path))
+
+        if still_pending and attempt < max_retries:
+            logger.warning(
+                "%s: %d file(s) incomplete/corrupt on attempt %d/%d; retrying...",
+                source_name,
+                len(still_pending),
+                attempt,
+                max_retries,
+            )
+        pending = still_pending
+
+    for url, _ in pending:
+        result.failed += 1
+        result.errors.append(f"Failed to download valid file after {max_retries} attempts: {url}")
+
+    if result.errors and raise_on_error:
+        raise RuntimeError("\n".join(result.errors))
 
     return result
 
