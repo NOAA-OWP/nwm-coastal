@@ -78,3 +78,43 @@ def _read_flood_and_aligned_dem(
     with rasterio.open(floodmap_tif) as src:
         scale = min(1.0, max_dim / max(src.width, src.height))
         out_h = max(1, int(round(src.height * scale)))
+        out_w = max(1, int(round(src.width * scale)))
+
+        hmax = src.read(
+            1,
+            out_shape=(out_h, out_w),
+            resampling=Resampling.nearest,
+        ).astype(np.float32)
+
+        # Mask declared nodata AND any sentinel fill values (e.g., 9999 / -9999)
+        if src.nodata is not None:
+            hmax = np.where(np.isclose(hmax, src.nodata), np.nan, hmax)
+        hmax = np.where((hmax < -50.0) | (hmax > 100.0), np.nan, hmax)
+
+        dst_transform = src.transform * src.transform.scale(
+            src.width / out_w, src.height / out_h
+        )
+        dst_crs = src.crs
+        b = src.bounds
+        extent = [b.left, b.right, b.bottom, b.top]
+        crs_str = dst_crs.to_string() if dst_crs else "Projected CRS"
+
+    dem_aligned: np.ndarray | None = None
+    if dem_path is not None and dem_path.exists():
+        dem_aligned = np.full((out_h, out_w), np.nan, dtype=np.float32)
+        with rasterio.open(dem_path) as dem_src:
+            reproject(
+                source=rasterio.band(dem_src, 1),
+                destination=dem_aligned,
+                src_transform=dem_src.transform,
+                src_crs=dem_src.crs,
+                src_nodata=dem_src.nodata,
+                dst_transform=dst_transform,
+                dst_crs=dst_crs,
+                dst_nodata=np.nan,
+                resampling=Resampling.bilinear,
+            )
+        dem_aligned = np.where(
+            (dem_aligned < -11000.0) | (dem_aligned > 9000.0), np.nan, dem_aligned
+        )
+
