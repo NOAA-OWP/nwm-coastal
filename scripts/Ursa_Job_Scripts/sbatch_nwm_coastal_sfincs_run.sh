@@ -38,3 +38,43 @@ export OMP_PROC_BIND=close
 export OMP_MAX_ACTIVE_LEVELS=1
 export KMP_BLOCKTIME=0
 export MALLOC_ARENA_MAX=4
+export HDF5_USE_FILE_LOCKING=FALSE
+unset KMP_AFFINITY OMP_WAIT_POLICY
+
+
+# SFINCS model execution workflow
+pixi run --frozen -e hpc run-hpc "$HPC_ENV_SCRIPT" \
+  coastal-calibration run \
+  "$config_file" \
+  --start-from sfincs_run
+
+
+exit 0
+
+
+
+
+
+##### Options below explained.
+## -N, --nodes=<minnodes[-maxnodes]>
+##     Request that a minimum of minnodes nodes be allocated to this job.
+##     Number of nodes on which to run (uppercase).
+## -n, --ntasks=<number>
+##     Total number of tasks to run (lowercase).
+## -c, --cpus-per-task=<ncpus>
+##     Request that ncpus be allocated per process. Number of cpus per task.
+## --cores-per-socket=<cores>
+##     Restrict  node  selection to nodes with at least the specified
+##     number of cores per socket.
+## --sockets-per-node=<sockets>
+##     Restrict  node selection to nodes with at least the specified
+##     number of sockets.
+## -t, --time=<time>
+##     Set a limit on the total run time of the job or job step.
+##     Format: "minutes", "minutes:seconds", "hours:minutes:seconds"
+## --mail-type=<types>
+##     Send email notification of <types> for job state changes.
+## -e, --error=<mode>
+##     Specify how stderr is to be redirected. File for batch script's
+##     standard error (default same as the stdout).
+## -o, --output=<mode>
