@@ -189,37 +189,15 @@ def regrid_estofs(
                 or (raw_lon.ndim == 1 and raw_lat.ndim == 1 and len(raw_lon) == len(raw_lat) and len(raw_lon) > 50000)
             )
 
-        # Destination remains a LocStream — boundary points have no
-        # connectivity.  Mesh→LocStream BILINEAR is supported by ESMF.
-        locstream_out = build_locstream(bnd_lons, bnd_lats)
-
-        # Source field on the mesh (defined at NODE locations).
-        field_in = ESMF.Field(src_mesh, name="EstofsIn", meshloc=ESMF.MeshLoc.NODE)
-        field_out = ESMF.Field(locstream_out, name="OpenBoundary")
-        field_fallback = ESMF.Field(locstream_out, name="OpenBoundaryFallback")
-
-        o_lo = locstream_out._global_lower  # pyright: ignore[reportAttributeAccessIssue]
-        o_hi = locstream_out._global_upper  # pyright: ignore[reportAttributeAccessIssue]
-
-        # Build the BILINEAR regridder once (reused across timesteps).
-        # The fallback NEAREST_STOD handles any destination point that
-        # falls outside the source mesh.  Masked source nodes (dry land
-        # in STOFS) are simply set to 0 in the source data — distant
-        # masked nodes get small bilinear weights at boundary destinations
-        # so this introduces only a small bias that is dwarfed by the
-        # nearby wet-ocean values dominating the interpolation.
-        bilinear = Regridder(
-            field_in,
-            field_out,
-            method=ESMF.RegridMethod.BILINEAR,  # pyright: ignore[reportArgumentType]
-            unmapped_action=ESMF.UnmappedAction.IGNORE,  # pyright: ignore[reportArgumentType]
-        )
-        nearest = Regridder(
-            field_in,
-            field_fallback,
-            method=ESMF.RegridMethod.NEAREST_STOD,  # pyright: ignore[reportArgumentType]
-            unmapped_action=ESMF.UnmappedAction.IGNORE,  # pyright: ignore[reportArgumentType]
-        )
+            # -------------------------------------------------------------
+            # OPTION A1: Unstructured Node List (Hindcast Mode)
+            # -------------------------------------------------------------
+            if is_unstructured_nodes:
+                if local_pet == 0:
+                    logger.info(
+                        "[regrid_estofs] Option A1: Unstructured Node List detected (%d nodes). "
+                        "Using spatial KD-Tree for boundary interpolation.",
+                        len(raw_lon),
 
         output = _regrid_timeseries(
             f_in=f_in,
