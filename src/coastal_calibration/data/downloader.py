@@ -831,6 +831,46 @@ def _assemble_stofs_from_fields_nc(
 
                 # 2. Slice TIME first to read only the hours needed from this file
                 cycle_init = np.datetime64(c_date + timedelta(hours=c_hour))
+                cycle_t_start = max(t_min, cycle_init - np.timedelta64(6, "h"))
+                cycle_t_end = min(t_max, cycle_init + np.timedelta64(6, "h"))
+
+                ds_time = ds[[var_name]].sel(time=slice(cycle_t_start, cycle_t_end))
+                if len(ds_time["time"]) == 0:
+                    continue
+
+                # 1. Compute node mask once from the first cycle (grid is static)
+                if subset_indices is None and bbox is not None:
+                    logger.info("[stofs assembly] Computing spatial bbox node mask for domain '%s'...", domain_key)
+                    lons = ds[x_coord].values
+                    lons = np.where(lons > 180.0, lons - 360.0, lons)
+                    lats = ds[y_coord].values
+
+                    lon_min, lon_max, lat_min, lat_max = bbox
+                    node_mask = (
+                        (lons >= lon_min)
+                        & (lons <= lon_max)
+                        & (lats >= lat_min)
+                        & (lats <= lat_max)
+                    )
+                    subset_indices = np.where(node_mask)[0]
+                    sub_x = lons[subset_indices]
+                    sub_y = lats[subset_indices]
+                    logger.info("[stofs assembly] Clipped global mesh from %d to %d nodes.", len(lons), len(subset_indices))
+
+                # 2. Slice TIME first to read only the hours needed from this file (~6 steps instead of 186)
+                # Cycle valid range: from cycle time - 5 hours to cycle time + 6 hours
+                cycle_init = np.datetime64(c_date + timedelta(hours=c_hour))
+                cycle_t_start = max(t_min, cycle_init - np.timedelta64(6, "h"))
+                cycle_t_end = min(t_max, cycle_init + np.timedelta64(6, "h"))
+
+                ds_time = ds[[var_name]].sel(time=slice(cycle_t_start, cycle_t_end))
+
+                # Skip file if no overlapping hours with evaluation window
+                if len(ds_time["time"]) == 0:
+                    continue
+
+                # Load contiguous node span in one sequential read, then subset in RAM
+                if subset_indices is not None:
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
