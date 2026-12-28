@@ -823,30 +823,37 @@ class CreateDischargeStage(_CreateStageBase):
         mask = grid_ds["mask"].to_numpy()
         z_elev = grid_ds["z"].to_numpy()
 
-        active_idx = np.where(mask == 1)[0]
-        if len(active_idx) == 0:
-            self._log("No active cells in grid, cannot place discharge points", level="warning")
+        unit_to_m = cls._crs_unit_to_meter(ugrid.crs)
+        active_indices = np.where(mask == 1)[0]
+        if len(active_indices) == 0:
             return []
-        tree_active = KDTree(face_xy[active_idx])
 
+        active_coords = np.column_stack([face_x[active_indices], face_y[active_indices]])
+        active_z = z_elev[active_indices]
+        tree = KDTree(active_coords)
+
+        thalweg_radius = min(max_distance_m, 250.0) / unit_to_m
         snapped: list[tuple[float, float, str]] = []
+        seen_id_cell: set[tuple[str, int]] = set()
+
         for x, y, name in points:
-            dist_crs_raw, active_pos_raw = tree_active.query([x, y])
-            dist_crs = float(dist_crs_raw)
-            active_pos = int(active_pos_raw)
-            dist_m = dist_crs * unit_to_m
-            if dist_m > max_snap_distance_m:
-                self._log(
-                    f"  {name}: DROPPED, nearest active cell is {dist_m:.0f} m away "
-                    f"(exceeds max_snap_distance_m={max_snap_distance_m:.0f})",
-                    level="warning",
-                )
+            dist, idx = tree.query([x, y])
+            dist_m = float(dist) * unit_to_m
+            if dist_m > max_distance_m:
                 continue
-            real_idx = active_idx[active_pos]
-            cx, cy = float(face_xy[real_idx, 0]), float(face_xy[real_idx, 1])
-            if dist_m > 0:
-                self._log(f"  {name}: snapped to active cell ({dist_m:.0f} m away)")
-            snapped.append((cx, cy, name))
+
+            # Prefer lowest-elevation active cell (channel thalweg) within thalweg_radius
+            nearby = tree.query_ball_point([x, y], r=thalweg_radius)
+            if nearby:
+                chosen_local = min(nearby, key=lambda i: float(active_z[i]))
+            else:
+                chosen_local = int(idx)
+
+            real_idx = int(active_indices[chosen_local])
+            if (name, real_idx) in seen_id_cell:
+                continue
+            seen_id_cell.add((name, real_idx))
+            snapped.append((float(face_x[real_idx]), float(face_y[real_idx]), name))
 
         return snapped
 
