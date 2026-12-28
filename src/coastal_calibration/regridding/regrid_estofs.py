@@ -476,7 +476,7 @@ def regrid_estofs(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Regrid ESTOFS data to SCHISM open boundary format."
+        description="Regrid ESTOFS/STOFS data to SCHISM open boundary format."
     )
     parser.add_argument("estofs_input", type=str, help="Input ESTOFS .nc file")
     parser.add_argument("schism_grid", type=str, help="SCHISM hgrid .nc file")
