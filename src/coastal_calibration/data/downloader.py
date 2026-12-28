@@ -13,6 +13,9 @@ if TYPE_CHECKING:
 import pandas as pd
 from tiny_retriever import download
 
+import subprocess
+import xarray as xr
+
 from coastal_calibration.config.schema import (
     BoundarySource,
     CoastalDomain,
@@ -21,7 +24,10 @@ from coastal_calibration.config.schema import (
 )
 from coastal_calibration.logging import logger
 from coastal_calibration.utils import to_naive_utc, utc_now
-
+import requests
+import numpy as np
+import shutil
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 def _hour_range(start: datetime, end: datetime) -> range:
     """Return a range of integer offsets for hours in ``[start, end)``."""
@@ -37,6 +43,28 @@ CoastalSource = Literal["stofs", "harmonic", "glofs"]
 Domain = Literal["conus", "hawaii", "prvi", "atlgulf", "pacific", "alaska"]
 GLOFSModel = Literal["leofs", "loofs", "lsofs", "lmhofs"]
 
+# Operational regional GRIB2 domain identifiers
+STOFS_DOMAIN_GRIB_MAP: dict[str, str] = {
+    "atlgulf": "conus.east",
+    "atlantic": "conus.east",
+    "conus.east": "conus.east",
+    "pacific": "conus.west",
+    "west": "conus.west",
+    "conus.west": "conus.west",
+    "hawaii": "hawaii",
+    "prvi": "puertori",
+    "puertori": "puertori",
+    "puertorico": "puertori",
+}
+
+# Regional domain bounding boxes (lon_min, lon_max, lat_min, lat_max) in [-180, 180]
+# Subsets the ~8.5M global ADCIRC nodes down to the regional area in hindcast mode
+DOMAIN_BBOX: dict[str, tuple[float, float, float, float]] = {
+    "atlgulf": (-100.0, -50.0, 5.0, 50.0),
+    "pacific": (-135.0, -110.0, 20.0, 60.0),
+    "hawaii": (-165.0, -150.0, 15.0, 26.0),
+    "prvi": (-70.0, -60.0, 15.0, 22.0),
+}
 
 @dataclass
 class DateRange:
@@ -342,6 +370,19 @@ _GLOFS_MODEL_DIRS = {
     "lmhofs": "lake-michigan-huron-operational-forecast-system-lmhofs",
 }
 
+def _is_valid_netcdf(path: Path) -> bool:
+    """Return True if *path* exists, is non-empty, and opens cleanly as NetCDF."""
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    if path.suffix in {".nc", ".LDASIN_DOMAIN1", ".CHRTOUT_DOMAIN1"}:
+        import netCDF4
+
+        try:
+            with netCDF4.Dataset(path, mode="r"):
+                return True
+        except Exception:
+            return False
+    return True
 
 def _build_nwm_retro_forcing_urls(
     start: datetime,
