@@ -1036,6 +1036,46 @@ def _extract_slice_from_fields_nc(
                     cached_file.name,
                 )
                 return False
+
+            ds_slice = ds.isel(time=slice(best_idx, best_idx + 1))[[var_name]]
+            ds_slice = ds_slice.assign_coords(time=[target_valid_dt])
+            ds_slice = ds_slice.rename({var_name: "ELEV_surface"})
+
+            if "x" in ds_slice.coords and "longitude" not in ds_slice.coords:
+                ds_slice = ds_slice.rename({"x": "longitude", "y": "latitude"})
+
+            for v in list(ds_slice.variables):
+                ds_slice[v].encoding.pop("_FillValue", None)
+                ds_slice[v].encoding.pop("missing_value", None)
+
+            target_nc_path.parent.mkdir(parents=True, exist_ok=True)
+            ds_slice.to_netcdf(target_nc_path)
+            return True
+    except Exception as e:
+        logger.error("[stofs fallback] Slice extraction error: %s", e)
+        return False
+
+
+def assemble_stofs_hindcast_nc(
+    slice_paths: list[Path],
+    output_nc: Path,
+    start_time: datetime,
+    end_time: datetime,
+    manifest: list[dict[str, Any]] | None = None,
+) -> Path:
+    """Stitch GRIB2 and NetCDF fallback slices, reprojecting fallback slices via cKDTree."""
+    if not slice_paths:
+        raise ValueError("No STOFS slices provided for assembly.")
+
+    output_nc.parent.mkdir(parents=True, exist_ok=True)
+    temp_nc_dir = output_nc.parent / "tmp_slices"
+    temp_nc_dir.mkdir(parents=True, exist_ok=True)
+
+    nc_slices: list[Path] = []
+    grib_match_patterns = [
+        "ELEV:surface:anl",
+        "ELEV:surface:1 hour fcst",
+        "ELEV:surface:2 hour fcst",
     start: datetime,
     output_dir: Path,
 ) -> tuple[list[str], list[Path]]:
