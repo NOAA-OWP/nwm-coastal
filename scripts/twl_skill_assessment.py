@@ -238,3 +238,43 @@ def render_skill_table_figure(
         colLabels=disp.columns,
         loc="center",
         cellLoc="center",
+        colWidths=[0.10, 0.22, 0.09, 0.085, 0.085, 0.11, 0.10, 0.07, 0.07, 0.07],
+    )
+    table.auto_set_font_size(False)
+    table.set_fontsize(8.3)
+    table.scale(1.0, 1.45)
+
+    for (row_idx, col_idx), cell in table.get_celld().items():
+        cell.set_edgecolor("#CBD5E1")
+        cell.set_linewidth(0.8)
+        if row_idx == 0:
+            cell.set_facecolor("#003087")
+            cell.get_text().set_color("#FFFFFF")
+            cell.get_text().set_weight("bold")
+        else:
+            is_summary = disp.iloc[row_idx - 1]["Station ID"] == "ALL"
+            model_val = disp.iloc[row_idx - 1]["Model"]
+            if is_summary:
+                cell.set_facecolor("#DBEAFE" if model_val == "SCHISM" else "#CCFBF1")
+                cell.get_text().set_weight("bold")
+                cell.get_text().set_color("#0F172A")
+            else:
+                cell.set_facecolor("#F8FAFC" if row_idx % 2 == 1 else "#FFFFFF")
+                cell.get_text().set_color("#1E293B")
+            if col_idx == 2:
+                cell.get_text().set_weight("bold")
+                cell.get_text().set_color(
+                    "#0369A1" if model_val == "SCHISM" else "#0F766E"
+                )
+
+    fig.tight_layout(pad=0.3)
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+
+
+def build_skill_comparison_table(
+    station_records: list[dict],
+    out_dir: Path,
+    event_label: str = "Total Water Level Skill Comparison: SCHISM vs. SFINCS",
+    dpi: int = 300,
+) -> pd.DataFrame:
