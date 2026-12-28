@@ -73,8 +73,7 @@ def _determine_time_range(
     time_units = time_atts.get("units", "seconds since 1970-01-01 00:00:00")
     estart = num2date(etime_var[forecast_start], units=time_units)
     if estart.minute != 0:
-        estart = datetime(estart.year, estart.month, estart.day, estart.hour)
-        estart += timedelta(hours=1)
+        estart = datetime(estart.year, estart.month, estart.day, estart.hour) + timedelta(hours=1)
 
     total_hours = length_hrs + 1
     fdate = datetime.strptime(cycle_date + cycle_time, "%Y%m%d%H%M")
