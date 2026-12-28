@@ -1,21 +1,10 @@
 r"""Regrid ESTOFS/STOFS water level data to SCHISM open boundary nodes using ESMF.
 
-This module regrids ESTOFS ``zeta`` (water surface elevation) from an
-unstructured node grid to SCHISM open boundary node locations.  The
-default interpolation is BILINEAR (barycentric within source
-triangles), with a NEAREST_STOD fallback for destination points that
-fall outside any valid source element.  The output is written in
-SCHISM's ``elev2D.th.nc`` format.
-
-The BILINEAR + Mesh approach replaces an earlier LocStream-only
-NEAREST_STOD setup that produced spatially discontinuous boundary
-forcing when the STOFS source resolution was much coarser than the
-SCHISM destination spacing — most notably on short cut-line boundaries
-created by polygon-based mesh extraction.  See the project README for
-the full problem statement.
-
-MPI-parallel: ESMF decomposes the source mesh and destination
-LocStream across ranks; results are gathered to rank 0 for writing.
+Supports both:
+  1. Option A: Structured 2D curvilinear grids (GRIB2 hindcasts converted via wgrib2)
+     using ESMF.Grid with multi-rank decomposition slicing.
+  2. Option B: Native unstructured ADCIRC triangular meshes (*.fields.cwl.nc)
+     using ESMF.Mesh.
 
 Usage::
 
