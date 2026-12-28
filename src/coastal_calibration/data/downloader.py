@@ -1367,7 +1367,13 @@ def get_stofs_path(
     product = get_stofs_product_name(start)
     domain_key = coastal_domain.lower().strip()
 
-    return [url], [filepath]
+    # Base candidate search directories
+    candidate_dirs = [
+        out_path / "coastal" / "stofs" / date_str,
+        out_path / "coastal" / "stofs" / f"{product}.{date_str}",
+        out_path / "coastal" / "stofs",
+        out_path,
+    ]
 
 
 def _build_glofs_urls(
