@@ -78,3 +78,15 @@ fi
 
 # 7. Slurm PMI discovery (only active inside Slurm jobs)
 if [ -n "${SLURM_JOB_ID:-}" ]; then
+    for pmi in /usr/lib64/slurm/libpmi2.so /usr/lib64/libpmi2.so /usr/lib64/pmix/lib/libpmix.so; do
+        if [ -f "$pmi" ]; then
+            export I_MPI_PMI_LIBRARY="$pmi"
+            break
+        fi
+    done
+fi
+
+export I_MPI_FABRICS="${I_MPI_FABRICS:-shm:ofi}"
+
+# 8. Execute target command
+exec "$@"
