@@ -991,8 +991,8 @@ def _build_stofs_hindcast_plan(
         output_dir
         / "coastal"
         / "stofs"
-        / f"{product}.{date_str}"
-        / f"{product}.t{hour_str}z.fields.cwl.nc"
+        / f"{product}.{start.strftime('%Y%m%d')}"
+        / f"{product}.t{(start.hour // 6) * 6:02d}z.{domain_token}.hindcast.cwl.nc"
     )
 
 
