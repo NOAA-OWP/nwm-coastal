@@ -391,6 +391,7 @@ class TestExecuteDownload:
             calls.append(list(urls))
 
         monkeypatch.setattr("coastal_calibration.data.downloader.download", fake_download)
+        monkeypatch.setattr("coastal_calibration.data.downloader._is_valid_netcdf", lambda _p: True)
 
         result = _execute_download(
             ["http://example/a", "http://example/b"],
