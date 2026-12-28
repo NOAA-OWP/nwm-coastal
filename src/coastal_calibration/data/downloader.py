@@ -735,6 +735,7 @@ def download_data(
     meteo_source: MeteoSource = "nwm_retro",
     hydro_source: HydroSource = "nwm",
     coastal_source: CoastalSource = "stofs",
+    stofs_implementation: StofsImplementation = "forecast",
     glofs_model: GLOFSModel = "leofs",
     tidal_atlas_path: Path | str | None = None,
     timeout: int = 600,
@@ -762,6 +763,12 @@ def download_data(
     coastal_source : {"harmonic", "stofs", "glofs"}, optional
         Coastal water level source: ``harmonic`` (predict locally from
         a tidal atlas), ``stofs``, or ``glofs``. Defaults to ``stofs``.
+    stofs_implementation : {"forecast", "hindcast"}, optional
+        STOFS ingestion mode when ``coastal_source == "stofs"``:
+        ``forecast`` stitches operational GRIB2 cycles with NetCDF gap
+        fallbacks; ``hindcast`` extracts directly from NOAA global unstructured
+        mesh fields NetCDF files (fields.cwl.nc / fields.htp.nc) to capture
+        analyzed nowcast lookback steps. Defaults to ``"forecast"``.
     glofs_model : {"leofs", "loofs", "lsofs", "lmhofs"}, optional
         GLOFS model (only used if ``coastal_source`` is ``glofs``):
         ``leofs``, ``loofs``, ``lsofs``, or ``lmhofs``.
@@ -790,6 +797,7 @@ def download_data(
     ...     "pacific",
     ...     meteo_source="nwm_retro",
     ...     coastal_source="stofs",
+    ...     stofs_implementation="hindcast",
     ... )
     """
     start = to_naive_utc(pd.to_datetime(start_time).to_pydatetime())
@@ -845,11 +853,16 @@ def download_data(
                 file_paths=[atlas_path],
             )
     elif coastal_source == "stofs":
-        urls, paths = _build_stofs_urls(start, out_dir)
         # STOFS fields file is ~12 GB -- give it a generous timeout.
         stofs_timeout = max(timeout, 3600)
-        coastal_result = _execute_download(
-            urls, paths, "coastal/stofs", stofs_timeout, raise_on_error
+        coastal_result = download_stofs(
+            start=start,
+            end=end,
+            output_dir=out_dir,
+            timeout=stofs_timeout,
+            raise_on_error=raise_on_error,
+            coastal_domain=domain,
+            mode=stofs_implementation,
         )
     else:
         urls, paths = _build_glofs_urls(start, end, out_dir, glofs_model)
