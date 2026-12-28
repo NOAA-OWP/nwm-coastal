@@ -78,3 +78,30 @@ exit 0
 ## --cores-per-socket=<cores>
 ##     Restrict  node  selection to nodes with at least the specified
 ##     number of cores per socket.
+## --sockets-per-node=<sockets>
+##     Restrict  node selection to nodes with at least the specified
+##     number of sockets.
+## -t, --time=<time>
+##     Set a limit on the total run time of the job or job step.
+##     Format: "minutes", "minutes:seconds", "hours:minutes:seconds"
+## --mail-type=<types>
+##     Send email notification of <types> for job state changes.
+## -e, --error=<mode>
+##     Specify how stderr is to be redirected. File for batch script's
+##     standard error (default same as the stdout).
+## -o, --output=<mode>
+##     Specify the mode for stdout redirection. File for batch script's
+##     standard output (default name is slum-$jobid.out).
+## -J, --job-name=<jobname>
+##     Specify  a  name for the job.
+## -A, --account=<account_name>
+##     Charge resources used by this job to specified account.  The account is an arbitrary string.
+##     The account name may be changed after job submission using the scontrol command.
+##     Account to charge the job, e.g., coastal, ohd.
+## -p, --partition=<partition_names>
+##     Request a specific partition for the resource allocation.
+##     Queue to submit job, e.g., batch, debug.
+## --exclusive
+##     Run job exclusively, i.e., do not share nodes with other jobs.
+#####
+
