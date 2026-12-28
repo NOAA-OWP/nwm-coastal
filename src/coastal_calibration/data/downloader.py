@@ -636,11 +636,41 @@ def _get_fields_nc_file(
 ) -> Path:
     """Download and cache the global fields NetCDF file for a specific cycle."""
     name_change_date = datetime(2023, 1, 8)
-    product = "estofs" if start < name_change_date else "stofs_2d_glo"
-    date_str = start.strftime("%Y%m%d")
-    cycle_hour = (start.hour // 6) * 6
-    hour_str = f"{cycle_hour:02d}"
-    return (
+    product = "estofs" if date_dt < name_change_date else "stofs_2d_glo"
+    date_str = date_dt.strftime("%Y%m%d")
+    cycle_str = f"t{cycle_hour:02d}z"
+
+    base_url = "https://noaa-gestofs-pds.s3.amazonaws.com"
+    candidate_names = [
+        f"{product}.{cycle_str}.fields.cwl.nc",
+        f"{product}.{cycle_str}.fields.htp.nc",
+    ]
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    for cand in candidate_names:
+        cached_path = cache_dir / f"{date_str}_{cand}"
+        if cached_path.exists() and cached_path.stat().st_size > 100 * 1024 * 1024:
+            return cached_path
+
+    for cand in candidate_names:
+        url = f"{base_url}/{product}.{date_str}/{cand}"
+        target_cache = cache_dir / f"{date_str}_{cand}"
+        tmp_target = target_cache.with_suffix(".tmp")
+        tmp_target.unlink(missing_ok=True)
+
+        logger.info("[stofs fields] Fetching global fields file: %s", url)
+        try:
+            with requests.get(url, stream=True, timeout=timeout) as resp:
+                if resp.status_code == 200:
+                    with open(tmp_target, "wb") as f:
+                        for chunk in resp.iter_content(chunk_size=16 * 1024 * 1024):
+                            if chunk:
+                                f.write(chunk)
+                    tmp_target.replace(target_cache)
+                    logger.info("[stofs fields] Successfully cached: %s", target_cache.name)
+                    return target_cache
+        except Exception as exc:
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
