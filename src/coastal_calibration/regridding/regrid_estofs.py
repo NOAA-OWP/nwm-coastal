@@ -468,7 +468,7 @@ def regrid_estofs(
             n_open_bnd_nodes=len(bnd_coords),
             time_seconds=np.arange(0, nt * TIME_STEP, TIME_STEP),
             time_step_seconds=TIME_STEP,
-            time_series=output,  # (nt, n_bnd_nodes); helper reshapes to 4-D
+            time_series=output,
             time_attrs={**time_atts, "start_time": times[0]},
             missing=MISSING,
         )
