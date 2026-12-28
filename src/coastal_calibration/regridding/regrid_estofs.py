@@ -156,28 +156,24 @@ def regrid_estofs(
             f_in, FORECAST_START, cycle_date, cycle_time, length_hrs
         )
 
-        src_lon = f_in["x"][:]
-        src_lat = f_in["y"][:]
-        src_elements = f_in["element"][:]
-        src_start_index = int(getattr(f_in["element"], "start_index", 1))
+        # Detect Option A vs Option B
+        has_mesh_elements = "element" in f_in.variables
 
-        # Build the source as an ESMF.Mesh (with element connectivity)
-        # so we can do BILINEAR / barycentric interpolation.  The mesh
-        # is built once and reused across all timesteps.
-        src_mesh, src_keep_idx = build_unstructured_mesh(
-            src_lon,
-            src_lat,
-            src_elements,
-            start_index=src_start_index,
-            bbox=dst_bbox,
-            bbox_buffer_deg=2.0,
-        )
-        n_src_kept = len(src_keep_idx)
-        if local_pet == 0:
-            logger.info(
-                "STOFS source mesh: %d/%d nodes kept after bbox filter",
-                n_src_kept,
-                len(src_lon),
+        if not has_mesh_elements:
+            # Extract geographical coordinates (degrees)
+            if "longitude" in f_in.variables and "latitude" in f_in.variables:
+                raw_lon = np.asarray(f_in["longitude"][:], dtype=np.float64)
+                raw_lat = np.asarray(f_in["latitude"][:], dtype=np.float64)
+            elif "lon" in f_in.variables and "lat" in f_in.variables:
+                raw_lon = np.asarray(f_in["lon"][:], dtype=np.float64)
+                raw_lat = np.asarray(f_in["lat"][:], dtype=np.float64)
+            else:
+                raw_lon = np.asarray(f_in["x"][:], dtype=np.float64)
+                raw_lat = np.asarray(f_in["y"][:], dtype=np.float64)
+
+            # Normalize longitude to [-180, 180]
+            raw_lon = np.where(raw_lon > 180.0, raw_lon - 360.0, raw_lon)
+
             )
 
         # Destination remains a LocStream — boundary points have no
