@@ -549,7 +549,9 @@ def download_stofs(
     Parameters
     ----------
     start : datetime
-        Simulation start date.
+        Hindcast evaluation start time (UTC).
+    end : datetime
+        Hindcast evaluation end time (UTC).
     output_dir : Path
         Base download directory.
 
