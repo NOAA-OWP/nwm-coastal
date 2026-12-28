@@ -545,8 +545,6 @@ def _build_coastal_stofs_entry(
             vname = next((v for v in ("waterlevel", "ELEV_surface", "zeta", "cwl") if v in ds), None)
             if vname is not None and ds[vname].ndim == 3:
                 is_2d_raster = True
-    elif not is_hindcast:
-        is_2d_raster = True
 
     if is_2d_raster:
         data_type: DataType = "RasterDataset"

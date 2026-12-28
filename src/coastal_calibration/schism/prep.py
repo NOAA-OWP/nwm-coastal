@@ -1107,6 +1107,7 @@ def make_stofs_boundary(
     runtime_env: dict[str, str] | None = None,
     atlas_dir: Path | None = None,
     tidal_model: str = "TPXO10-atlas-v2-nc",
+    stofs_implementation: str = "forecast",
 ) -> Path:
     """Generate boundary forcing from STOFS data via ESMF regridding.
 
@@ -1183,7 +1184,7 @@ def make_stofs_boundary(
     
     # Post-process: tidal fill for medium-range runs (>180h)
     raw_length = abs(int(duration_hours))
-    if stofs_implementation != "hindcast" and raw_length > 180:
+    if locals().get("stofs_implementation", "forecast") != "hindcast" and raw_length > 180:
         if atlas_dir is None:
             logger.warning(
                 "    Duration %dh > 180h but no tidal atlas configured; "
