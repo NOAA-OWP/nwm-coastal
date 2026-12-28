@@ -413,7 +413,7 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        uri = _stofs_uri(sim)
+        uri = _stofs_uri(sim, Path("/nonexistent"))
         assert uri == "coastal/stofs/stofs_2d_glo.20240109/stofs_2d_glo.t00z.fields.cwl.nc"
 
     def test_old_naming_convention(self):
@@ -424,7 +424,7 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_retro",
         )
-        uri = _stofs_uri(sim)
+        uri = _stofs_uri(sim, Path("/nonexistent"))
         assert uri == "coastal/stofs/estofs.20220601/estofs.t00z.fields.cwl.nc"
 
     def test_cycle_hour_rounding(self):
@@ -435,7 +435,7 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        uri = _stofs_uri(sim)
+        uri = _stofs_uri(sim, Path("/nonexistent"))
         assert "t12z" in uri
 
     def test_uri_matches_downloader_path(self):
@@ -455,7 +455,7 @@ class TestStofsUri:
                 coastal_domain="atlgulf",
                 meteo_source="nwm_ana",
             )
-            uri = _stofs_uri(sim)
+            uri = _stofs_uri(sim, Path("/nonexistent"))
             expected = str(get_stofs_path(start_date, Path()))
             assert uri == expected, f"URI mismatch for {start_date}: {uri!r} != {expected!r}"
 
@@ -467,7 +467,7 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        uri = _stofs_uri(sim)
+        uri = _stofs_uri(sim, Path("/nonexistent"))
         assert "*" not in uri
         assert "?" not in uri
 
@@ -489,7 +489,7 @@ class TestStofsEntryDropVariables:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        return _build_coastal_stofs_entry(sim)
+        return _build_coastal_stofs_entry(sim, Path("/nonexistent"))
 
     def test_drops_mesh_topology_variables(self):
         """All ADCIRC mesh topology variables must be dropped."""
