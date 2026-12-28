@@ -118,3 +118,43 @@ def _read_flood_and_aligned_dem(
             (dem_aligned < -11000.0) | (dem_aligned > 9000.0), np.nan, dem_aligned
         )
 
+    return hmax, dem_aligned, extent, crs_str
+
+
+def render_floodmap_png(
+    floodmap_tif: Path,
+    png_path: Path,
+    dem_path: Path | None = None,
+    *,
+    hmin: float = 0.05,
+    vmax: float = 3.5,
+    overland_only: bool = True,
+    title: str | None = None,
+    dpi: int = 300,
+    max_dim: int = 2400,
+) -> Path:
+    """Render a topobathy DEM + inundation depth PNG snapshot."""
+    hmax, dem, extent, crs_str = _read_flood_and_aligned_dem(
+        floodmap_tif, dem_path, max_dim=max_dim
+    )
+
+    fig, ax = plt.subplots(figsize=(12, 8.5), dpi=dpi)
+    ax.set_facecolor("#D9E2EC")
+
+    if dem is not None:
+        # 1. Topobathy base layer showing channels, bays, barrier islands, and levees
+        dem_norm = mcolors.TwoSlopeNorm(vmin=-15.0, vcenter=0.0, vmax=12.0)
+        dem_cmap = plt.get_cmap("gist_earth")
+        ax.imshow(
+            dem,
+            extent=extent,
+            origin="upper",
+            cmap=dem_cmap,
+            norm=dem_norm,
+            interpolation="bilinear",
+            zorder=1,
+        )
+
+        # 2. Subtle hillshade overlay to crisp up levees, ridges, and channel banks
+        dy, dx = np.gradient(np.nan_to_num(dem, nan=0.0))
+        slope = np.pi / 2.0 - np.arctan(np.hypot(dx, dy) * 0.25)
