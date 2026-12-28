@@ -198,3 +198,43 @@ def render_floodmap_png(
 
     cbar = fig.colorbar(im, ax=ax, fraction=0.032, pad=0.02, extend="max")
     label = (
+        "Overland Maximum Inundation Depth (m, DEM ≥ 0)"
+        if (dem is not None and overland_only)
+        else "Maximum Water Depth (m)"
+    )
+    cbar.set_label(label, fontsize=11, fontweight="bold")
+    cbar.ax.tick_params(labelsize=10)
+
+    # Tight zoom to valid flood/model extent rather than empty padding
+    valid_y, valid_x = np.where(np.isfinite(hmax))
+    if valid_y.size > 0 and valid_x.size > 0:
+        dx_px = (extent[1] - extent[0]) / hmax.shape[1]
+        dy_px = (extent[3] - extent[2]) / hmax.shape[0]
+        x0 = extent[0] + max(0, valid_x.min() - 20) * dx_px
+        x1 = extent[0] + min(hmax.shape[1], valid_x.max() + 20) * dx_px
+        y1 = extent[3] - max(0, valid_y.min() - 20) * dy_px
+        y0 = extent[3] - min(hmax.shape[0], valid_y.max() + 20) * dy_px
+        ax.set_xlim(x0, x1)
+        ax.set_ylim(y0, y1)
+    else:
+        ax.set_xlim(extent[0], extent[1])
+        ax.set_ylim(extent[2], extent[3])
+
+    ax.set_aspect("equal")
+    ax.set_xlabel(f"Easting ({crs_str}, m)", fontsize=10)
+    ax.set_ylabel(f"Northing ({crs_str}, m)", fontsize=10)
+    ax.tick_params(labelsize=9)
+    ax.grid(True, linestyle="--", linewidth=0.4, alpha=0.4, color="0.25", zorder=4)
+
+    if title is None:
+        run_label = floodmap_tif.parent.parent.name or floodmap_tif.stem
+        title = f"SFINCS Maximum Inundation Depth — {run_label}"
+    ax.set_title(title, fontsize=13, fontweight="bold", pad=10)
+
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(png_path, dpi=dpi)
+    plt.close(fig)
+    return png_path
+
+
