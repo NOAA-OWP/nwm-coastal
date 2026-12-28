@@ -78,3 +78,18 @@ exit 0
 ##     Specify how stderr is to be redirected. File for batch script's
 ##     standard error (default same as the stdout).
 ## -o, --output=<mode>
+##     Specify the mode for stdout redirection. File for batch script's
+##     standard output (default name is slum-$jobid.out).
+## -J, --job-name=<jobname>
+##     Specify  a  name for the job.
+## -A, --account=<account_name>
+##     Charge resources used by this job to specified account.  The account is an arbitrary string.
+##     The account name may be changed after job submission using the scontrol command.
+##     Account to charge the job, e.g., coastal, ohd.
+## -p, --partition=<partition_names>
+##     Request a specific partition for the resource allocation.
+##     Queue to submit job, e.g., batch, debug.
+## --exclusive
+##     Run job exclusively, i.e., do not share nodes with other jobs.
+#####
+
