@@ -38,3 +38,43 @@ PLOT_START="2023-01-01 00:00"
 # End time of twl skill assessment (Optional argument)
 PLOT_END="2023-01-10 00:00"
 
+# Title of twl skill assessment plots (Optional argument)
+EVENT_LABEL="Pacific Mid-Latitude Cyclone"
+
+# Export environmental variables
+export SCHISM_CONFIG SFINCS_CONFIG SKILL_OUTPUT_DIR PLOT_START PLOT_END EVENT_LABEL
+
+echo "SCHISM Config : $SCHISM_CONFIG"
+echo "SFINCS Config : $SFINCS_CONFIG"
+echo "Output Dir    : $SKILL_OUTPUT_DIR"
+echo "Plot Start    : ${PLOT_START:-<default>}"
+echo "Plot End      : ${PLOT_END:-<default>}"
+echo "Event Label   : ${EVENT_LABEL:-<default>}"
+
+# Build optional flags only when set
+EXTRA_ARGS=()
+[[ -n "$PLOT_START" ]]  && EXTRA_ARGS+=(--plot-start "$PLOT_START")
+[[ -n "$PLOT_END" ]]    && EXTRA_ARGS+=(--plot-end "$PLOT_END")
+[[ -n "$EVENT_LABEL" ]] && EXTRA_ARGS+=(--event-label "$EVENT_LABEL")
+
+# Run the twl skill assessment post-processing script
+pixi run --frozen -e hpc python /scratch3/NCEPDEV/ohd/Jason.Ducker/nwm-coastal/scripts/twl_skill_assessment.py \
+  --schism-config "$SCHISM_CONFIG" \
+  --sfincs-config "$SFINCS_CONFIG" \
+  --skill-assessment-output-dir "$SKILL_OUTPUT_DIR" \
+  "${EXTRA_ARGS[@]}"
+
+exit 0
+
+
+
+
+
+##### Options below explained.
+## -N, --nodes=<minnodes[-maxnodes]>
+##     Request that a minimum of minnodes nodes be allocated to this job.
+##     Number of nodes on which to run (uppercase).
+## -n, --ntasks=<number>
+##     Total number of tasks to run (lowercase).
+## -c, --cpus-per-task=<ncpus>
+##     Request that ncpus be allocated per process. Number of cpus per task.
