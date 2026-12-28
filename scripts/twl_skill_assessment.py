@@ -438,3 +438,43 @@ def main() -> None:
     print(f"SFINCS obs columns: {list(sfincs_series.columns)}")
 
     # Slice both model output series to the requested event window (excluding spin-up).
+    schism_series = schism_series.loc[plot_start_ts:plot_end_ts]
+    sfincs_series = sfincs_series.loc[plot_start_ts:plot_end_ts]
+
+    if schism_series.empty:
+        raise RuntimeError(
+            f"SCHISM output has no rows in [{plot_start_ts}, {plot_end_ts}]."
+        )
+    if sfincs_series.empty:
+        raise RuntimeError(
+            f"SFINCS output has no rows in [{plot_start_ts}, {plot_end_ts}]."
+        )
+
+    # Keep only the CO-OPS station IDs (numeric 7-digit codes).
+    common_stations = sorted(set(schism_series.columns) & set(sfincs_series.columns))
+    station_ids = [s for s in common_stations if s.isdigit() and len(s) == 7]
+    if not station_ids:
+        raise RuntimeError(
+            "No NOAA CO-OPS station appears in both runs' outputs. "
+            "Check that `add_noaa_gages` (SFINCS) and `include_noaa_gages` (SCHISM) "
+            "both selected at least one gauge in the domain."
+        )
+    print(f"Comparison stations: {station_ids}")
+
+    # Query CO-OPS observations strictly for the requested event window and convert to MSL.
+    begin_date = plot_start_ts.strftime("%Y%m%d %H:%M")
+    end_date = plot_end_ts.strftime("%Y%m%d %H:%M")
+
+    obs_ds = query_coops_byids(
+        station_ids,
+        begin_date,
+        end_date,
+        product="water_level",
+        datum="MLLW",
+        units="metric",
+        time_zone="gmt",
+    )
+
+    datums = COOPSAPIClient().get_datums(station_ids)
+    datum_map = {d.station_id: d for d in datums}
+    for sid in station_ids:
