@@ -445,14 +445,15 @@ def regrid_estofs(
                 n_dst=len(bnd_lons),
             )
 
-        bilinear.destroy()
-        nearest.destroy()
-        field_in.destroy()
-        field_out.destroy()
-        field_fallback.destroy()
-        src_mesh.destroy()
+            bilinear.destroy()
+            nearest.destroy()
+            field_in.destroy()
+            field_out.destroy()
+            field_fallback.destroy()
+            src_mesh.destroy()
+            locstream_out.destroy()
 
-    # Gather distributed results to root
+    # Gather distributed rank arrays to root
     output = gather_reduce(output, global_shape=(nt, len(bnd_coords)))
 
     # Write output on root rank
