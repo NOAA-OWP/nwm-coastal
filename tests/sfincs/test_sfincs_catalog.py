@@ -456,7 +456,7 @@ class TestStofsUri:
                 meteo_source="nwm_ana",
             )
             uri = _stofs_uri(sim, Path("/nonexistent"))
-            expected = str(get_stofs_path(start_date, Path()))
+            expected = str(get_stofs_path(start_date, Path()).relative_to(Path().resolve()))
             assert uri == expected, f"URI mismatch for {start_date}: {uri!r} != {expected!r}"
 
     def test_uri_is_not_a_glob(self):
