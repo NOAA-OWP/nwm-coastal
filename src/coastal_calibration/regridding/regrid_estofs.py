@@ -50,32 +50,7 @@ def _determine_time_range(
     cycle_time: str,
     length_hrs: int,
 ) -> tuple[int, int, NDArray[Any], dict[str, Any]]:
-    """Determine the time slice to extract from the ESTOFS input.
-
-    Parameters
-    ----------
-    f_in
-        Open netCDF4 Dataset handle for the ESTOFS file.
-    forecast_start
-        Index of the first forecast timestep.
-    cycle_date
-        Cycle date as ``YYYYMMDD``.
-    cycle_time
-        Cycle time as ``HHMM``.
-    length_hrs
-        Total forecast length in hours.
-
-    Returns
-    -------
-    start
-        Index of the first timestep to read.
-    nt
-        Number of timesteps.
-    times
-        Time values for the selected range.
-    time_atts
-        Attributes of the time variable (for output metadata).
-    """
+    """Determine the time slice to extract from the input dataset."""
     etime_var = f_in["time"]
     estart = num2date(etime_var[forecast_start], units=etime_var.units)
 
