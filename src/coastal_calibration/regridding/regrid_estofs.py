@@ -135,26 +135,7 @@ def regrid_estofs(
     length_hrs: int,
     regrid_field: str = "zeta",
 ) -> None:
-    """Regrid an ESTOFS field to SCHISM open boundary nodes.
-
-    Parameters
-    ----------
-    nc_in
-        Path to the ESTOFS input NetCDF file.
-    nc_grid
-        Path to the SCHISM hgrid NetCDF file (with open boundary info).
-    nc_out
-        Path to the output NetCDF file.
-    regrid_field
-        Name of the ESTOFS variable to regrid (default: ``"zeta"``).
-
-    Notes
-    -----
-    Requires ``netcdf4`` built with parallel HDF5 support (the
-    ``mpi_openmpi`` conda-forge variant) so that all MPI ranks can read
-    from the same file independently.
-    """
-    # Read SCHISM boundary coordinates — every rank reads independently
+    """Regrid an ESTOFS/STOFS field to SCHISM open boundary nodes."""
     with netCDF4.Dataset(nc_grid) as f_grid:
         all_coords = f_grid["nodeCoords"][:]
         valid_indices = f_grid["openBndNodes"][:]
