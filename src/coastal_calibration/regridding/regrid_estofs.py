@@ -238,6 +238,37 @@ def regrid_estofs(
                     )
 
                     eps = 1e-12
+                    if k_neighbors > 1:
+                        weights = 1.0 / np.maximum(dists, eps)
+                        weights /= weights.sum(axis=-1, keepdims=True)
+
+                    for t_idx, t in enumerate(range(start, start + nt)):
+                        raw_t = f_in[vname][t]
+                        if raw_t.ndim > 1:
+                            raw_t = raw_t.squeeze()
+
+                        vals = np.asarray(raw_t[sub_indices], dtype=np.float64)
+                        vals[vals >= 1e20] = np.nan
+                        vals[vals <= MISSING + 1.0] = np.nan
+
+                        nn_vals = vals[nn_indices]
+
+                        if k_neighbors > 1:
+                            valid_mask = np.isfinite(nn_vals)
+                            masked_weights = np.where(valid_mask, weights, 0.0)
+                            w_sum = masked_weights.sum(axis=-1, keepdims=True)
+                            has_valid = (w_sum > 0).squeeze()
+
+                            safe_w_sum = np.where(w_sum > 0, w_sum, 1.0)
+                            norm_weights = masked_weights / safe_w_sum
+
+                            safe_vals = np.where(valid_mask, nn_vals, 0.0)
+                            interp_vals = (safe_vals * norm_weights).sum(axis=-1)
+                            interp_vals[~has_valid] = 0.0
+                            output[t_idx, o_lo:o_hi] = interp_vals
+                        else:
+                            nn_vals[~np.isfinite(nn_vals)] = 0.0
+                            output[t_idx, o_lo:o_hi] = nn_vals
 
         output = _regrid_timeseries(
             f_in=f_in,
