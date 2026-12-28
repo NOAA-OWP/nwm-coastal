@@ -1196,6 +1196,34 @@ def assemble_stofs_hindcast_nc(
 
         ds.attrs = {
             "title": "Continuous STOFS/ESTOFS Reconstructed Forecast Hindcast",
+            "is_hindcast_assembled": 1,
+            "Conventions": "CF-1.8",
+        }
+        ds["x"].attrs = {"units": "degrees_east", "long_name": "longitude"}
+        ds["y"].attrs = {"units": "degrees_north", "long_name": "latitude"}
+        ds["waterlevel"].attrs = {
+            "units": "m",
+            "long_name": "Water surface elevation above geoid",
+            "_FillValue": 9.999e20,
+        }
+
+        if manifest:
+            fallback_count = sum(1 for m in manifest if m.get("source") == "NETCDF_FALLBACK")
+            grib_count = sum(1 for m in manifest if m.get("source") == "OPERATIONAL_GRIB2")
+            ds.attrs["source_summary"] = f"GRIB2: {grib_count} slices, NetCDF Fallback: {fallback_count} slices"
+            ds.attrs["slice_manifest_json"] = json.dumps(manifest)
+
+        for v in list(ds.variables):
+            ds[v].encoding.pop("_FillValue", None)
+            ds[v].encoding.pop("missing_value", None)
+
+        ds.to_netcdf(output_nc)
+        return output_nc
+    finally:
+        shutil.rmtree(temp_nc_dir, ignore_errors=True)
+
+
+def _download_and_assemble_stofs_grib(
     start: datetime,
     output_dir: Path,
 ) -> tuple[list[str], list[Path]]:
