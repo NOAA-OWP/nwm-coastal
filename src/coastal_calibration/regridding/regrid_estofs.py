@@ -478,9 +478,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Regrid ESTOFS/STOFS data to SCHISM open boundary format."
     )
-    parser.add_argument("estofs_input", type=str, help="Input ESTOFS .nc file")
-    parser.add_argument("schism_grid", type=str, help="SCHISM hgrid .nc file")
-    parser.add_argument("regrid_output", type=str, help="Output .nc file")
+    parser.add_argument("estofs_input", type=str, help="Input ESTOFS/STOFS .nc file")
+    parser.add_argument("schism_grid", type=str, help="SCHISM hgrid/open_bnds .nc file")
+    parser.add_argument("regrid_output", type=str, help="Output elev2D.th.nc file")
     parser.add_argument("--cycle-date", required=True, help="Cycle date (YYYYMMDD)")
     parser.add_argument("--cycle-time", required=True, help="Cycle time (HHMM)")
     parser.add_argument("--length-hrs", type=int, default=180, help="Forecast length in hours")
