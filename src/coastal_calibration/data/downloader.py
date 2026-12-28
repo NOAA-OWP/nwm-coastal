@@ -911,6 +911,46 @@ def _assemble_stofs_from_fields_nc(
         merged_ds = merged_ds.isel(time=np.sort(unique_idx))
 
         # Final clip strictly to [start, end]
+        final_ds = merged_ds.sel(time=slice(t_min, t_max))
+
+        final_ds.attrs = {
+            "title": f"STOFS Continuous True Hindcast ({domain_key})",
+            "source_mode": "true_hindcast_fields_nc",
+            "Conventions": "CF-1.8",
+        }
+        final_ds["x"].attrs = {"units": "degrees_east", "long_name": "longitude"}
+        final_ds["y"].attrs = {"units": "degrees_north", "long_name": "latitude"}
+        final_ds["waterlevel"].attrs = {
+            "units": "m",
+            "long_name": "Water surface elevation above geoid",
+            "_FillValue": 9.999e20,
+        }
+
+        for v in list(final_ds.variables):
+            final_ds[v].encoding.pop("_FillValue", None)
+            final_ds[v].encoding.pop("missing_value", None)
+
+        out_name = f"stofs.{domain_key}.{start.strftime('%Y%m%d%H')}_to_{end.strftime('%Y%m%d%H')}.hindcast.cwl.nc"
+        final_out_dir = output_dir / "coastal" / "stofs" / start.strftime("%Y%m%d")
+        final_out_dir.mkdir(parents=True, exist_ok=True)
+        assembled_file = final_out_dir / out_name
+
+        logger.info("[stofs assembly] Writing final dataset to %s...", assembled_file)
+        final_ds.to_netcdf(assembled_file)
+        logger.info("[stofs] Successfully assembled hindcast: %s", assembled_file)
+
+        result.successful = len(final_ds["time"])
+        result.file_paths = [assembled_file]
+        return result
+
+    except Exception as exc:
+        logger.error("[stofs assembly] Failed during extraction/assembly: %s", exc)
+        result.failed += 1
+        result.errors.append(str(exc))
+        if raise_on_error:
+            raise
+        return result
+
         output_dir
         / PathConfig.COASTAL_SUBDIR
         / "stofs"
