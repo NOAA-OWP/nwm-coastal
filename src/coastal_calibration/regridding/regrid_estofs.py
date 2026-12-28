@@ -174,6 +174,19 @@ def regrid_estofs(
             # Normalize longitude to [-180, 180]
             raw_lon = np.where(raw_lon > 180.0, raw_lon - 360.0, raw_lon)
 
+            # Resolve variable name
+            vname = regrid_field
+            if vname not in f_in.variables:
+                for cand in ["waterlevel", "ELEV_surface", "zeta", "cwl"]:
+                    if cand in f_in.variables:
+                        vname = cand
+                        break
+
+            # Distinguish unstructured node list (hindcast) from structured 2D grid (forecast/GRIB2)
+            is_unstructured_nodes = (
+                "node" in f_in.dimensions
+                or "node" in f_in.variables
+                or (raw_lon.ndim == 1 and raw_lat.ndim == 1 and len(raw_lon) == len(raw_lat) and len(raw_lon) > 50000)
             )
 
         # Destination remains a LocStream — boundary points have no
