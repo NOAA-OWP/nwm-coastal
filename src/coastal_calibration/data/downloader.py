@@ -609,6 +609,32 @@ def download_coastal_data(
     end: datetime,
     output_dir: Path,
     coastal_domain: str = "atlgulf",
+    mode: str = "forecast",
+    **kwargs: Any,
+) -> DownloadResult:
+    """Unified entry point for coastal forcing downloads."""
+    dataset_lower = dataset.lower().strip()
+
+    if dataset_lower in ("stofs", "estofs", "stofs_2d_glo"):
+        return download_stofs(
+            start=start,
+            end=end,
+            output_dir=output_dir,
+            coastal_domain=coastal_domain,
+            mode=mode,
+            timeout=kwargs.get("timeout", 300),
+            raise_on_error=kwargs.get("raise_on_error", True),
+        )
+
+    raise ValueError(f"Unsupported coastal dataset: {dataset}")
+
+def _get_fields_nc_file(
+    date_dt: datetime,
+    cycle_hour: int,
+    cache_dir: Path,
+    timeout: int = 300,
+) -> Path:
+    """Download and cache the global fields NetCDF file for a specific cycle."""
     name_change_date = datetime(2023, 1, 8)
     product = "estofs" if start < name_change_date else "stofs_2d_glo"
     date_str = start.strftime("%Y%m%d")
