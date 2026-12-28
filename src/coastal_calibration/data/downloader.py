@@ -1156,6 +1156,46 @@ def assemble_stofs_hindcast_nc(
                         lat_min, lat_max = ref_y.min() - 0.5, ref_y.max() + 0.5
                         in_bbox = (
                             (cur_x >= lon_min)
+                            & (cur_x <= lon_max)
+                            & (cur_y >= lat_min)
+                            & (cur_y <= lat_max)
+                        )
+                        bbox_indices = np.where(in_bbox)[0]
+                        if len(bbox_indices) == 0:
+                            bbox_indices = np.arange(len(cur_x))
+
+                        tree = cKDTree(np.column_stack((cur_x[bbox_indices], cur_y[bbox_indices])))
+                        _, local_nearest = tree.query(np.column_stack((ref_x, ref_y)), workers=4)
+                        nearest_indices = bbox_indices[local_nearest]
+
+                    elev_val = elev_val[:, nearest_indices]
+                    cur_x = ref_x
+                    cur_y = ref_y
+
+                if ref_x is None:
+                    ref_x = cur_x
+                    ref_y = cur_y
+                    target_node_count = len(ref_x)
+
+                ds_slice = xr.Dataset(
+                    data_vars={"waterlevel": (("time", "node"), elev_val)},
+                    coords={"time": t_val, "x": ("node", cur_x), "y": ("node", cur_y)},
+                )
+                standardized_slices.append(ds_slice)
+
+        ds = xr.concat(standardized_slices, dim="time")
+        ds = ds.sortby("time")
+
+        _, unique_indices = np.unique(ds["time"].values, return_index=True)
+        if len(unique_indices) < len(ds["time"]):
+            ds = ds.isel(time=np.sort(unique_indices))
+
+        t_start = np.datetime64(start_time)
+        t_end = np.datetime64(end_time)
+        ds = ds.sel(time=slice(t_start, t_end))
+
+        ds.attrs = {
+            "title": "Continuous STOFS/ESTOFS Reconstructed Forecast Hindcast",
     start: datetime,
     output_dir: Path,
 ) -> tuple[list[str], list[Path]]:
