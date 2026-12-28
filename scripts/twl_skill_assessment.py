@@ -198,3 +198,43 @@ def render_skill_table_figure(
     display_cols = [
         "Station ID",
         "Station Name",
+        "Model",
+        "RMSE (m)",
+        "Bias (m)",
+        "Peak Error (m)",
+        "Peak Lag (hr)",
+        "R",
+        "NSE",
+        "KGE",
+    ]
+    disp = df[display_cols].copy()
+
+    def _fmt(val: float, signed: bool = False) -> str:
+        if not np.isfinite(val):
+            return "—"
+        return f"{val:+.2f}" if signed else f"{val:.2f}"
+
+    for col in ["RMSE (m)", "Bias (m)", "Peak Error (m)", "Peak Lag (hr)", "R", "NSE", "KGE"]:
+        is_signed = col in {"Bias (m)", "Peak Error (m)", "Peak Lag (hr)"}
+        disp[col] = disp[col].map(lambda v, s=is_signed: _fmt(float(v), signed=s))
+
+    n_rows = len(disp)
+    fig_h = max(2.4, 0.42 * (n_rows + 2.2))
+    fig, ax = plt.subplots(figsize=(10.5, fig_h), dpi=dpi)
+    ax.axis("off")
+    fig.patch.set_facecolor("#FFFFFF")
+
+    ax.set_title(
+        title,
+        fontsize=11.5,
+        fontweight="bold",
+        color="#003087",
+        pad=10,
+        loc="left",
+    )
+
+    table = ax.table(
+        cellText=disp.values,
+        colLabels=disp.columns,
+        loc="center",
+        cellLoc="center",
