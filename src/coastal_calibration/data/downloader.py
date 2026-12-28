@@ -994,6 +994,7 @@ def _build_stofs_hindcast_plan(
         / f"{product}.{start.strftime('%Y%m%d')}"
         / f"{product}.t{(start.hour // 6) * 6:02d}z.{domain_token}.hindcast.cwl.nc"
     )
+    return items, assembled_target
 
 
 def _build_stofs_urls(
