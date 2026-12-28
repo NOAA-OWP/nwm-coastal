@@ -108,6 +108,8 @@ def _regrid_timeseries_unstructured(
         raw = f_in[regrid_field][t]
         local_data = np.asarray(raw)[src_keep_idx].astype(np.float64, copy=False)
         local_data[local_data <= MISSING + 1.0] = 0.0
+        local_data[local_data >= 1e20] = 0.0
+        local_data[~np.isfinite(local_data)] = 0.0
         field_in.data[...] = local_data
 
         field_out.data[...] = MISSING
