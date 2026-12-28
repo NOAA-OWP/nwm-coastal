@@ -16,7 +16,7 @@ from coastal_calibration.data.downloader import (
     _build_nwm_ana_forcing_urls,
     _build_nwm_ana_streamflow_urls,
     _build_nwm_retro_forcing_urls,
-    _build_stofs_urls,
+    _build_stofs_hindcast_plan,
     _execute_download,
     _hour_range,
     get_date_range,
@@ -336,29 +336,31 @@ class TestBuildUrls:
 
     def test_stofs_urls_old_naming(self, tmp_path):
         start = datetime(2022, 6, 1, 12)
-        urls, paths = _build_stofs_urls(start, tmp_path)
-        assert len(urls) == 1
-        assert "estofs" in urls[0]
-        assert "estofs.20220601" in str(paths[0])
+        items, _ = _build_stofs_hindcast_plan(start, start, tmp_path)
+        assert len(items) == 1
+        assert "estofs" in items[0][0]
+        assert "estofs.20220601" in str(items[0][2])
 
     def test_stofs_urls_new_naming(self, tmp_path):
         start = datetime(2023, 6, 1, 12)
-        urls, paths = _build_stofs_urls(start, tmp_path)
-        assert len(urls) == 1
-        assert "stofs_2d_glo" in urls[0]
-        assert "stofs_2d_glo.20230601" in str(paths[0])
+        items, _ = _build_stofs_hindcast_plan(start, start, tmp_path)
+        assert len(items) == 1
+        assert "stofs_2d_glo" in items[0][0]
+        assert "stofs_2d_glo.20230601" in str(items[0][2])
 
     def test_stofs_cycle_rounding(self, tmp_path):
         # 14:00 should round to t12z cycle
         start = datetime(2023, 6, 1, 14)
-        urls, _ = _build_stofs_urls(start, tmp_path)
-        assert "t12z" in urls[0]
+        items, _ = _build_stofs_hindcast_plan(start, start, tmp_path)
+        assert "t12z" in items[0][0]
 
     def test_stofs_path_includes_date(self, tmp_path):
         """Different dates produce different local paths."""
-        _, paths_a = _build_stofs_urls(datetime(2022, 6, 1, 0), tmp_path)
-        _, paths_b = _build_stofs_urls(datetime(2022, 7, 1, 0), tmp_path)
-        assert paths_a[0] != paths_b[0]
+        dt_a = datetime(2022, 6, 1, 0)
+        dt_b = datetime(2022, 7, 1, 0)
+        items_a, _ = _build_stofs_hindcast_plan(dt_a, dt_a, tmp_path)
+        items_b, _ = _build_stofs_hindcast_plan(dt_b, dt_b, tmp_path)
+        assert items_a[0][2] != items_b[0][2]
 
     def test_glofs_urls(self, tmp_path):
         start = datetime(2023, 1, 1, 0)
@@ -389,6 +391,7 @@ class TestExecuteDownload:
             calls.append(list(urls))
 
         monkeypatch.setattr("coastal_calibration.data.downloader.download", fake_download)
+        monkeypatch.setattr("coastal_calibration.data.downloader._is_valid_netcdf", lambda _p: True)
 
         result = _execute_download(
             ["http://example/a", "http://example/b"],
@@ -416,6 +419,10 @@ class TestExecuteDownload:
                 Path(p).write_bytes(b"new")
 
         monkeypatch.setattr("coastal_calibration.data.downloader.download", fake_download)
+        monkeypatch.setattr(
+            "coastal_calibration.data.downloader._is_valid_netcdf",
+            lambda p: p.exists() and p.stat().st_size > 0,
+        )
 
         result = _execute_download(
             ["http://example/cached", "http://example/missing"],

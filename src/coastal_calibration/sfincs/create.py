@@ -391,14 +391,76 @@ class CreateFetchDataStage(_CreateStageBase):
 
     def _fetch_elevation(self, fetched: list[str]) -> None:
         """Fetch elevation datasets that have a ``source`` set."""
+
+        import rasterio
+
         cfg = self.config
         dl_dir = cfg.effective_download_dir
 
         for ds in cfg.elevation.datasets:
+
+            catalog_name = ds.name
+
+            # Check if an explicit local file (e.g. .vrt or .tif) is provided via elevtn
+
+            local_raster = getattr(ds, "elevtn", None)
+
+            if local_raster is not None:
+
+                raster_path = Path(local_raster).resolve()
+
+                if not raster_path.exists():
+
+                    raise FileNotFoundError(f"Local elevation raster not found: {raster_path}")
+
+
+                cat_file = dl_dir / f"{catalog_name}_catalog.yml"
+
+                cat_file.parent.mkdir(parents=True, exist_ok=True)
+
+                with rasterio.open(raster_path) as src:
+
+                    detected_crs = (
+
+                        src.crs.to_epsg()
+
+                        if src.crs and src.crs.to_epsg()
+
+                        else (src.crs.to_wkt() if src.crs else 4269)
+
+                    )
+
+
+                cat_content = (
+
+                    f"{catalog_name}:\n"
+
+                    f"  data_type: RasterDataset\n"
+
+                    f"  driver: rasterio\n"
+
+                    f"  uri: '{raster_path.as_posix()}'\n"
+
+                    f"  metadata:\n"
+
+                    f"    crs: {detected_crs}\n"
+
+                )
+
+
+                cat_file.write_text(cat_content)
+
+                self._log(f"Registered local raster '{catalog_name}' -> {raster_path.name}")
+
+                self._register_catalog(cat_file)
+
+                fetched.append(catalog_name)
+
+                continue
+
             if ds.source is None:
                 continue
 
-            catalog_name = ds.name
             tif = dl_dir / f"{catalog_name}.tif"
             cat = dl_dir / f"{catalog_name}_catalog.yml"
 
@@ -735,56 +797,63 @@ class CreateDischargeStage(_CreateStageBase):
         # axis_info[0].unit_conversion_factor converts CRS units → meters
         # (e.g. 1.0 for meters, ~0.3048 for US survey feet).
         return float(crs.axis_info[0].unit_conversion_factor)
-
+    @classmethod
     def _snap_to_active_cells(
-        self,
+        cls,
         points: list[tuple[float, float, str]],
         model: Any,
-        max_snap_distance_m: float,
+        max_distance_m: float,
     ) -> list[tuple[float, float, str]]:
-        """Snap discharge points to the nearest active grid cell.
+        """Snap ``(x, y, name)`` points to nearest active grid cell within *max_distance_m*.
 
-        Each point is relocated to the face center of the nearest active
-        cell.  The KDTree distance (in CRS units) is converted to meters
-        before comparing with *max_snap_distance_m*.  Points whose
-        nearest active cell is farther than the threshold are dropped
-        with a warning.
-
-        Returns the list of (x, y, name) tuples on active cells.
+        For each boundary crossing, finds all active cells (``mask == 1``)
+        within ``min(max_distance_m, 250.0)`` meters and picks the cell with
+        the lowest bed elevation ``z`` (so crossings snap into the river
+        channel thalweg whether the channel bed is below sea level ``z < 0``
+        or above sea level ``z >= 0`` on the coastal plain). Falls back to
+        the nearest active cell within ``max_distance_m``.
         """
         import numpy as np
         from scipy.spatial import KDTree
 
         grid_ds = model.quadtree_grid.data
         ugrid = grid_ds.ugrid.grid
-        face_xy = np.column_stack([ugrid.face_x, ugrid.face_y])
+        face_x = np.asarray(ugrid.face_x)
+        face_y = np.asarray(ugrid.face_y)
         mask = grid_ds["mask"].to_numpy()
-        unit_to_m = self._crs_unit_to_meter(ugrid.crs)
+        z_elev = grid_ds["z"].to_numpy()
 
-        active_idx = np.where(mask == 1)[0]
-        if len(active_idx) == 0:
-            self._log("No active cells in grid, cannot place discharge points", level="warning")
+        unit_to_m = cls._crs_unit_to_meter(ugrid.crs)
+        active_indices = np.where(mask == 1)[0]
+        if len(active_indices) == 0:
             return []
-        tree_active = KDTree(face_xy[active_idx])
 
+        active_coords = np.column_stack([face_x[active_indices], face_y[active_indices]])
+        active_z = z_elev[active_indices]
+        tree = KDTree(active_coords)
+
+        thalweg_radius = min(max_distance_m, 250.0) / unit_to_m
         snapped: list[tuple[float, float, str]] = []
+        seen_id_cell: set[tuple[str, int]] = set()
+
         for x, y, name in points:
-            dist_crs_raw, active_pos_raw = tree_active.query([x, y])
-            dist_crs = float(dist_crs_raw)
-            active_pos = int(active_pos_raw)
-            dist_m = dist_crs * unit_to_m
-            if dist_m > max_snap_distance_m:
-                self._log(
-                    f"  {name}: DROPPED, nearest active cell is {dist_m:.0f} m away "
-                    f"(exceeds max_snap_distance_m={max_snap_distance_m:.0f})",
-                    level="warning",
-                )
+            dist, idx = tree.query([x, y])
+            dist_m = float(dist) * unit_to_m
+            if dist_m > max_distance_m:
                 continue
-            real_idx = active_idx[active_pos]
-            cx, cy = float(face_xy[real_idx, 0]), float(face_xy[real_idx, 1])
-            if dist_m > 0:
-                self._log(f"  {name}: snapped to active cell ({dist_m:.0f} m away)")
-            snapped.append((cx, cy, name))
+
+            # Prefer lowest-elevation active cell (channel thalweg) within thalweg_radius
+            nearby = tree.query_ball_point([x, y], r=thalweg_radius)
+            if nearby:
+                chosen_local = min(nearby, key=lambda i: float(active_z[i]))
+            else:
+                chosen_local = int(idx)
+
+            real_idx = int(active_indices[chosen_local])
+            if (name, real_idx) in seen_id_cell:
+                continue
+            seen_id_cell.add((name, real_idx))
+            snapped.append((float(face_x[real_idx]), float(face_y[real_idx]), name))
 
         return snapped
 
@@ -856,31 +925,22 @@ class CreateDischargeStage(_CreateStageBase):
 
     @classmethod
     def _inflow_intersection_point(cls, geom: Any, aoi_polygon: Any) -> tuple[float, float] | None:
-        """Pick the discharge point on (or near) the AOI boundary for *geom*.
+        """Pick the inflow discharge point where *geom* enters *aoi_polygon*.
 
         Strategy:
 
         1. Compute the intersection of the flowline with the AOI's
-           boundary. The result is a ``Point``, ``MultiPoint``, or — in
-           degenerate cases — a ``GeometryCollection``; we collapse it
-           to a flat list of points.
-        2. If there is exactly one crossing, that's the discharge point.
-        3. If there are multiple crossings, pick the one closest to the
-           *upstream* end of the line. The upstream end is identified
-           by membership: the line endpoint that lies *outside* the
-           AOI is upstream; the one *inside* is downstream.
-        4. If the line never crosses the boundary (entirely inside or
-           entirely outside the AOI), fall back to whichever line
-           endpoint sits closest to the AOI boundary. The downstream
-           snap step then moves it onto the nearest active grid cell
-           (or drops it when the snap distance is exceeded).
-
-        TODO: When the line crosses the boundary multiple times **and**
-        both endpoints fall outside the AOI (the line passes through
-        without terminating inside), flow direction cannot be inferred
-        from endpoint membership alone. A robust solution would
-        consult NWM stream order or DEM-derived flow direction. For
-        the walkthrough demo data this case does not arise.
+           boundary and collapse it to a flat list of ``Point``s.
+        2. Verify flow enters the domain from outside: the upstream
+           endpoint (``first_pt``) must lie *outside* ``aoi_polygon``
+           and the downstream endpoint (``last_pt``) must lie *inside*.
+           Interior reaches (both endpoints inside), exterior reaches
+           (both endpoints outside), and outflowing reaches (starting
+           inside and exiting outside) return ``None`` so they are
+           skipped rather than double-counted.
+        3. If there is a single valid inflow crossing, return it. If
+           there are multiple crossings, pick the one closest to the
+           upstream endpoint.
         """
         if geom is None or geom.is_empty:
             return None
@@ -889,24 +949,26 @@ class CreateDischargeStage(_CreateStageBase):
         crossings = geom.intersection(boundary)
         points = cls._collapse_to_points(crossings) if not crossings.is_empty else []
 
+        if not points:
+            return None
+
+        first_pt, last_pt = cls._line_extreme_endpoints(geom)
+        first_in = aoi_polygon.contains(first_pt)
+        last_in = aoi_polygon.contains(last_pt)
+
+        # Only accept true upstream inflows (starts outside AOI, terminates inside AOI)
+        if first_in or not last_in:
+            return None
+
         if len(points) == 1:
             p = points[0]
             return (float(p.x), float(p.y))
 
-        if len(points) > 1:
-            chosen = cls._pick_upstream_crossing(geom, aoi_polygon, points)
-            if chosen is not None:
-                return (float(chosen.x), float(chosen.y))
+        chosen = cls._pick_upstream_crossing(geom, aoi_polygon, points)
+        if chosen is not None:
+            return (float(chosen.x), float(chosen.y))
 
-        # No usable boundary crossing — fall back to the line endpoint
-        # closest to the boundary. The snap step downstream will move
-        # the chosen point onto the nearest active grid cell, or drop
-        # it if it is farther than ``max_snap_distance_m``.
-        first_pt, last_pt = cls._line_extreme_endpoints(geom)
-        closer: Point = (
-            first_pt if boundary.distance(first_pt) <= boundary.distance(last_pt) else last_pt
-        )
-        return (float(closer.x), float(closer.y))
+        return None
 
     def run(self) -> dict[str, Any]:
         """Extract flowpath outlets from GeoJSON and add as discharge points."""
@@ -958,9 +1020,7 @@ class CreateDischargeStage(_CreateStageBase):
         # (aoi_simplify_neck_m > 0 in the config). The cleaned polygon
         # matches the actual model domain, so flowpath-boundary
         # intersections line up with cells SFINCS will simulate.
-        cleaned_aoi = cfg.output_dir / "aoi_cleaned.geojson"
-        aoi_path_for_intersection = cleaned_aoi if cleaned_aoi.exists() else cfg.aoi
-        aoi_gdf: gpd.GeoDataFrame = gpd.read_file(str(aoi_path_for_intersection))
+        aoi_gdf: gpd.GeoDataFrame = gpd.read_file(str(cfg.aoi))
         if aoi_gdf.crs is not None and aoi_gdf.crs != model_crs:
             aoi_gdf = aoi_gdf.to_crs(model_crs)
         aoi_polygon = aoi_gdf.union_all()

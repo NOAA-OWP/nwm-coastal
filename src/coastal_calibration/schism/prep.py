@@ -1107,6 +1107,7 @@ def make_stofs_boundary(
     runtime_env: dict[str, str] | None = None,
     atlas_dir: Path | None = None,
     tidal_model: str = "TPXO10-atlas-v2-nc",
+    stofs_implementation: str = "forecast",
 ) -> Path:
     """Generate boundary forcing from STOFS data via ESMF regridding.
 
@@ -1131,7 +1132,7 @@ def make_stofs_boundary(
     coastal_parm = prebuilt_dir
 
     # Pre-process: symlink STOFS and hgrid files
-    estofs_data = work_dir / f"stofs_2d_glo.t{cyc}z.fields.cwl.nc"
+    estofs_data = work_dir / f"stofs_hindcast_{pdy}_{cyc}.nc"
     _symlink(stofs_file, estofs_data)
 
     hgrid_file = work_dir / "open_bnds_hgrid.nc"
@@ -1180,9 +1181,10 @@ def make_stofs_boundary(
             f"regrid_estofs failed (exit {result.returncode}): {result.stderr[-2000:]}"
         )
 
+    
     # Post-process: tidal fill for medium-range runs (>180h)
     raw_length = abs(int(duration_hours))
-    if raw_length > 180:
+    if locals().get("stofs_implementation", "forecast") != "hindcast" and raw_length > 180:
         if atlas_dir is None:
             logger.warning(
                 "    Duration %dh > 180h but no tidal atlas configured; "
@@ -1192,7 +1194,7 @@ def make_stofs_boundary(
             )
         else:
             from coastal_calibration.data.tides import extend_schism_boundary
-
+    
             try:
                 extend_schism_boundary(
                     grid_file=coastal_parm / "open_bnds_hgrid.nc",

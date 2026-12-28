@@ -7,6 +7,7 @@ NOT the SFINCS model build/run stages which require hydromt-sfincs.
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 import yaml
@@ -397,7 +398,7 @@ class TestStofsUri:
     """Tests for ``_stofs_uri`` — URI builder for STOFS catalog entries.
 
     Regression tests for a bug where the STOFS data catalog entry used a
-    recursive glob (``stofs/**/*.fields.cwl.nc``) that matched all cached
+    recursive glob (``stofs/**/*.conus.east.hindcast.cwl.nc``) that matched all cached
     files.  When the shared download cache contained STOFS files from
     different mesh versions (pre/post v2.1, mid-January 2024), xarray
     could not concatenate them because the ``nbou`` / ``node`` / ``nvel``
@@ -413,8 +414,8 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        uri = _stofs_uri(sim)
-        assert uri == "coastal/stofs/stofs_2d_glo.20240109/stofs_2d_glo.t00z.fields.cwl.nc"
+        uri = _stofs_uri(sim, Path("/nonexistent"))
+        assert uri == "coastal/stofs/stofs_2d_glo.20240109/stofs_2d_glo.t00z.conus.east.hindcast.cwl.nc"
 
     def test_old_naming_convention(self):
         """Dates before 2023-01-08 should use ``estofs`` naming."""
@@ -424,8 +425,8 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_retro",
         )
-        uri = _stofs_uri(sim)
-        assert uri == "coastal/stofs/estofs.20220601/estofs.t00z.fields.cwl.nc"
+        uri = _stofs_uri(sim, Path("/nonexistent"))
+        assert uri == "coastal/stofs/estofs.20220601/estofs.t00z.conus.east.hindcast.cwl.nc"
 
     def test_cycle_hour_rounding(self):
         """Non-cycle hours should round down to the nearest 6-hour cycle."""
@@ -435,7 +436,7 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        uri = _stofs_uri(sim)
+        uri = _stofs_uri(sim, Path("/nonexistent"))
         assert "t12z" in uri
 
     def test_uri_matches_downloader_path(self):
@@ -455,8 +456,8 @@ class TestStofsUri:
                 coastal_domain="atlgulf",
                 meteo_source="nwm_ana",
             )
-            uri = _stofs_uri(sim)
-            expected = str(get_stofs_path(start_date, Path()))
+            uri = _stofs_uri(sim, Path("/nonexistent"))
+            expected = str(get_stofs_path(start_date, Path()).relative_to(Path().resolve()))
             assert uri == expected, f"URI mismatch for {start_date}: {uri!r} != {expected!r}"
 
     def test_uri_is_not_a_glob(self):
@@ -467,7 +468,7 @@ class TestStofsUri:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        uri = _stofs_uri(sim)
+        uri = _stofs_uri(sim, Path("/nonexistent"))
         assert "*" not in uri
         assert "?" not in uri
 
@@ -489,7 +490,7 @@ class TestStofsEntryDropVariables:
             coastal_domain="atlgulf",
             meteo_source="nwm_ana",
         )
-        return _build_coastal_stofs_entry(sim)
+        return _build_coastal_stofs_entry(sim, Path("/nonexistent"))
 
     def test_drops_mesh_topology_variables(self):
         """All ADCIRC mesh topology variables must be dropped."""
@@ -534,7 +535,7 @@ class TestStofsEntryDropVariables:
         entry = self._get_stofs_entry()
         assert "*" not in entry.uri
         assert "**" not in entry.uri
-        assert entry.uri.endswith(".fields.cwl.nc")
+        assert entry.uri.endswith(".conus.east.hindcast.cwl.nc")
 
     def test_catalog_stofs_entry_uri_varies_by_date(self):
         """Different simulation dates must produce different URIs."""

@@ -225,11 +225,11 @@ class TestSchismModelConfig:
         cfg = SchismModelConfig()
         expected = [
             "download",
+            "schism_params",
+            "schism_obs",
             "schism_forcing_prep",
             "schism_forcing",
             "schism_sflux",
-            "schism_params",
-            "schism_obs",
             "schism_boundary",
             "schism_discharge",
             "schism_prep",

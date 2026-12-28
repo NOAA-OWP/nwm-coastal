@@ -109,33 +109,49 @@ class BoundaryConfig:
     ----------
     source : {"harmonic", "stofs"}
         Boundary forcing source. ``harmonic`` predicts tides locally
-        via pyTMD against the atlas at
-        :attr:`PathConfig.tidal_atlas_dir`; ``stofs`` regrids the NOAA
-        STOFS product (and falls back to ``harmonic`` past the STOFS
-        180 h window when the simulation runs longer).
-        ``"tpxo"`` is accepted as a deprecated alias for ``"harmonic"``
-        and is normalized at construction time.
+        via pyTMD against the atlas at :attr:`PathConfig.tidal_atlas_dir`;
+        ``stofs`` regrids the NOAA STOFS product (and falls back to
+        ``harmonic`` past the STOFS 180 h window when the simulation runs
+        longer). ``"tpxo"`` is accepted as a deprecated alias for
+        ``"harmonic"`` and is normalized at construction time.
     stofs_file : Path, optional
-        STOFS NetCDF (only used when ``source == "stofs"``).
+        Pre-existing STOFS NetCDF file (only used when ``source == "stofs"``).
+    stofs_implementation : {"forecast", "hindcast"}
+        STOFS retrieval approach (only used when ``source == "stofs"``):
+        ``"forecast"`` stitches operational GRIB2 cycles with NetCDF gap
+        fallbacks; ``"hindcast"`` pulls directly from global fields NetCDF
+        files to capture the dynamic spin-up/nowcast.
     tidal_model : str
         pyTMD model identifier (see ``pyTMD.io.load_database()``).
-        Defaults to TPXO10-atlas-v2 in netcdf form. Set to e.g.
-        ``"FES2014"`` or ``"GOT4.10"`` to predict against another atlas
-        without code changes — only the files under
-        :attr:`PathConfig.tidal_atlas_dir` change.
+        Defaults to TPXO10-atlas-v2 in netcdf form.
     """
 
     source: BoundarySource = "harmonic"
     stofs_file: Path | None = None
+    stofs_implementation: StofsImplementation = "forecast"
     tidal_model: str = "TPXO10-atlas-v2-nc"
 
     def __post_init__(self) -> None:
-        # Normalize the deprecated "tpxo" alias upfront so every consumer
-        # downstream only ever has to check for "harmonic".
+        # Normalize the deprecated "tpxo" alias upfront
         if self.source == "tpxo":
             self.source = "harmonic"
-        if self.stofs_file is not None:
-            self.stofs_file = Path(self.stofs_file).expanduser().resolve()
+
+        if self.source == "stofs":
+            # Normalize and resolve file path if explicitly provided
+            if self.stofs_file is not None:
+                self.stofs_file = Path(self.stofs_file).expanduser().resolve()
+
+            # Normalize strings and enforce valid options
+            self.stofs_implementation = self.stofs_implementation.lower().strip()  # type: ignore[assignment]
+            valid_implementations = ("forecast", "hindcast")
+            if self.stofs_implementation not in valid_implementations:
+                raise ValueError(
+                    f"Invalid stofs_implementation '{self.stofs_implementation}'. "
+                    f"Must be one of {valid_implementations}."
+                )
+        else:
+            # Clear STOFS-specific parameters when running harmonic tides
+            self.stofs_file = None
 
 
 @dataclass
@@ -163,6 +179,8 @@ class PathConfig:
     # netCDFs, regardless of the subdirectory convention pyTMD's
     # bundled database uses internally.
     tidal_atlas_dir: Path | None = None
+    # Directory containing post-processed results between SCHISM and SFINCS
+    skill_assessment_dir: Path | None = None
 
     # Local filesystem subdirectory under hydro/nwm/ for NWM analysis-and-
     # assimilation downloads (see ``streamflow_dir``). Distinct from
@@ -190,6 +208,8 @@ class PathConfig:
             self.nwm_dir = Path(self.nwm_dir).expanduser().resolve()
         if self.tidal_atlas_dir is not None:
             self.tidal_atlas_dir = Path(self.tidal_atlas_dir).expanduser().resolve()
+        if self.skill_assessment_dir is not None:
+            self.skill_assessment_dir = Path(self.skill_assessment_dir).expanduser()
 
     @property
     def parm_nwm(self) -> Path:
@@ -425,6 +445,8 @@ class SchismModelConfig(ModelConfig):
     single_output_file: bool = False
     run_param_overrides: dict[str, Any] = field(default_factory=dict)
     runtime_env: dict[str, str] = field(default_factory=dict)
+    # Directory containing the original SCHISM model setup before being subsetted
+    schism_domain: Path | None = None
 
     def __post_init__(self) -> None:
         if self.prebuilt_dir is not None:
@@ -450,6 +472,8 @@ class SchismModelConfig(ModelConfig):
                     self.prebuilt_dir / "param.nml", self.include_noaa_gages
                 )
             self.nscribes = detected if detected and detected > 0 else 2
+        if self.schism_domain is not None:
+            self.schism_domain = Path(self.schism_domain).expanduser().resolve()
 
     @property
     def model_name(self) -> str:  # noqa: D102
@@ -522,11 +546,11 @@ class SchismModelConfig(ModelConfig):
     def stage_order(self) -> list[str]:  # noqa: D102
         return [
             "download",
+            "schism_params",
+            "schism_obs",
             "schism_forcing_prep",
             "schism_forcing",
             "schism_sflux",
-            "schism_params",
-            "schism_obs",
             "schism_boundary",
             "schism_discharge",
             "schism_prep",

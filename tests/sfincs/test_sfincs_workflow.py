@@ -198,7 +198,7 @@ def fake_download_dir(tmp_path: Path) -> Path:
     Directory structure mirrors the real download layout:
     - meteo/nwm_ana/YYYYMMDDHH.LDASIN_DOMAIN1 (+ .nc symlink)
     - hydro/nwm/YYYYMMDDHH.CHRTOUT_DOMAIN1 (+ .nc symlink)
-    - coastal/stofs/stofs_2d_glo.YYYYMMDD/stofs_2d_glo.t00z.fields.cwl.nc
+    - coastal/stofs/stofs_2d_glo.YYYYMMDD/stofs_2d_glo.t00z.conus.east.hindcast.cwl.nc
     """
     dl_dir = tmp_path / "downloads"
     start = datetime(2025, 6, 1, 0, 0, 0)
@@ -225,7 +225,7 @@ def fake_download_dir(tmp_path: Path) -> Path:
     # --- Coastal (STOFS) ---
     stofs_dir = dl_dir / "coastal" / "stofs" / "stofs_2d_glo.20250601"
     stofs_dir.mkdir(parents=True)
-    stofs_path = stofs_dir / "stofs_2d_glo.t00z.fields.cwl.nc"
+    stofs_path = stofs_dir / "stofs_2d_glo.t00z.conus.east.hindcast.cwl.nc"
     _create_fake_stofs_nc(stofs_path, start)
 
     return dl_dir
@@ -275,7 +275,7 @@ def sfincs_workflow_config(
             / "coastal"
             / "stofs"
             / "stofs_2d_glo.20250601"
-            / "stofs_2d_glo.t00z.fields.cwl.nc",
+            / "stofs_2d_glo.t00z.conus.east.hindcast.cwl.nc",
         ),
         paths=PathConfig(
             work_dir=work_dir,
@@ -500,7 +500,7 @@ class TestSfincsForcingStage:
         )
         stale_dir.mkdir(parents=True, exist_ok=True)
         _create_fake_stofs_nc(
-            stale_dir / "stofs_2d_glo.t00z.fields.cwl.nc",
+            stale_dir / "stofs_2d_glo.t00z.conus.east.hindcast.cwl.nc",
             datetime(2024, 1, 9),
             # Intentionally different dimensions to trigger the old bug
             n_grid=4,  # 16 nodes  (vs 25 in the primary file)

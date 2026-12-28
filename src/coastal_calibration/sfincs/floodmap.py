@@ -321,15 +321,29 @@ def create_flood_depth_map(
             model = _Sfincs(root=str(model_root), mode="r+")
             model.read()
 
-    with suppress_hydromt_output():
-        model.output.read()
+    try:
+        with suppress_hydromt_output():
+            model.output.read()
+        if "zsmax" not in model.output.data:
+            raise KeyError(
+                "Variable 'zsmax' not found in SFINCS map output. "
+                "Ensure SFINCS was configured to write zsmax (storzsmax = 1 in sfincs.inp)."
+            )
+        zsmax = model.output.data["zsmax"]
+    except KeyError as exc:
+        if "'crs'" not in str(exc):
+            raise
+        import xugrid as xu
 
-    if "zsmax" not in model.output.data:
-        raise KeyError(
-            "Variable 'zsmax' not found in SFINCS map output. "
-            "Ensure SFINCS was configured to write zsmax (storzsmax = 1 in sfincs.inp)."
-        )
-    zsmax = model.output.data["zsmax"]
+        with xu.open_dataset(map_file) as map_uds:
+            if "zsmax" not in map_uds:
+                raise KeyError(
+                    "Variable 'zsmax' not found in SFINCS map output."
+                ) from exc
+            zsmax = map_uds["zsmax"].load()
+            if model.crs is not None:
+                zsmax.rio.write_crs(model.crs, inplace=True)
+
     _info(f"Loaded zsmax from {map_file}")
 
     # -- (Re)create index COG ---------------------------------------

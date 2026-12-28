@@ -49,6 +49,13 @@ class DownloadStage(WorkflowStage):
         # Tidal atlas directory (only needed when source is harmonic)
         atlas_path = paths.tidal_atlas_dir if coastal_source == "harmonic" else None
 
+        # STOFS implementation mode (only needed when source is stofs)
+        stofs_impl: StofsImplementation = (
+            getattr(cfg.boundary, "stofs_implementation", "forecast")
+            if coastal_source == "stofs"
+            else "forecast"
+        )
+
         self._update_substep("Downloading data")
         results = download_data(
             start_time=sim.start_date,
@@ -58,6 +65,7 @@ class DownloadStage(WorkflowStage):
             meteo_source=meteo_source,
             hydro_source="nwm",
             coastal_source=coastal_source,
+            stofs_implementation=stofs_impl,
             tidal_atlas_path=atlas_path,
             timeout=download_cfg.timeout,
             raise_on_error=download_cfg.raise_on_error,

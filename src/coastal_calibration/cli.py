@@ -508,11 +508,11 @@ def stages(model: str | None) -> None:
     """List available workflow stages."""
     schism_stages = [
         ("download", "Download NWM/STOFS data (optional)"),
+        ("schism_obs", "Add NOAA observation stations"),
+        ("schism_params", "Create param.nml and symlink mesh files"),
         ("schism_forcing_prep", "Prepare LDASIN forcing data"),
         ("schism_forcing", "Regrid atmospheric forcing (MPI)"),
         ("schism_sflux", "Generate sflux atmospheric files"),
-        ("schism_params", "Create param.nml and symlink mesh files"),
-        ("schism_obs", "Add NOAA observation stations"),
         ("schism_boundary", "Generate boundary conditions (harmonic tide / STOFS)"),
         ("schism_prep", "Prepare SCHISM inputs (discharge, partitioning)"),
         ("schism_run", "Run SCHISM model (MPI)"),

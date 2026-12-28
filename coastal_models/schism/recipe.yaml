@@ -3,7 +3,7 @@ package:
   version: 0.1.0
 
 source:
-  path: ./repo
+  path: ./repo/schism
   use_gitignore: true
 
 build:

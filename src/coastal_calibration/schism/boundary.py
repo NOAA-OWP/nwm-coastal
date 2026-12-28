@@ -136,25 +136,53 @@ class STOFSBoundaryStage(WorkflowStage):
     def _resolve_stofs_file(self) -> Path:
         """Resolve STOFS file path from config or download directory."""
         if self.config.boundary.stofs_file:
-            return self.config.boundary.stofs_file
+            resolved = Path(self.config.boundary.stofs_file).expanduser().resolve()
+            if resolved.exists():
+                return resolved
+            self._log(f"Configured stofs_file not found: {resolved}, attempting auto-resolution")
 
         from coastal_calibration.data.downloader import get_stofs_path
+        from datetime import timedelta
+
+        sim = self.config.simulation
+        bnd = self.config.boundary
+        download_dir = self.config.paths.download_dir
+
+        end_time = sim.start_date + timedelta(hours=sim.duration_hours + 1)
+        stofs_mode = getattr(bnd, "stofs_implementation", "forecast")
+        domain = getattr(sim, "coastal_domain", "atlgulf")
 
         expected = get_stofs_path(
-            self.config.simulation.start_date,
-            self.config.paths.download_dir,
+            start=sim.start_date,
+            output_dir=download_dir,
+            end=end_time,
+            coastal_domain=domain,
+            mode=stofs_mode,
         )
         if expected.exists():
             self._log(f"Auto-resolved STOFS file: {expected}")
             return expected
 
-        # Fallback: search for any STOFS file in the directory
-        coastal_dir = self.config.paths.download_dir / "coastal" / "stofs"
+        # Fallback: search for assembled hindcast/forecast files first, avoiding raw cache
+        coastal_dir = download_dir / "coastal" / "stofs"
         if coastal_dir.exists():
-            stofs_files = sorted(coastal_dir.rglob("*.fields.cwl.nc"))
-            if stofs_files:
-                self._log(f"Auto-resolved STOFS file (fallback): {stofs_files[0]}")
-                return stofs_files[0]
+            # 1. Look for assembled hindcasts for this specific domain
+            domain_matches = sorted(
+                p for p in coastal_dir.rglob(f"*{domain}*hindcast*.nc")
+                if ".fields_cache" not in p.parts
+            )
+            if domain_matches:
+                self._log(f"Auto-resolved STOFS file (domain match): {domain_matches[-1]}")
+                return domain_matches[-1]
+
+            # 2. Look for any assembled hindcast files
+            assembled_files = sorted(
+                p for p in coastal_dir.rglob("*hindcast*.nc")
+                if ".fields_cache" not in p.parts
+            )
+            if assembled_files:
+                self._log(f"Auto-resolved STOFS file (fallback hindcast): {assembled_files[-1]}")
+                return assembled_files[-1]
 
         msg = f"No STOFS file found. Set boundary.stofs_file or ensure data exists in {coastal_dir}"
         raise FileNotFoundError(msg)

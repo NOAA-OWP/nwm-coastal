@@ -326,7 +326,20 @@ def _build_meteo_entry(
 
     # Both NWM Retrospective and Analysis LDASIN files use the same
     # Lambert Conformal Conic (LCC) projected grid with coordinates in meters.
-    crs = "+proj=lcc +lat_0=40 +lon_0=-97 +lat_1=30 +lat_2=60 +x_0=0 +y_0=0 +R=6370000 +units=m +no_defs=True"
+    domain = getattr(sim, "coastal_domain", "atlgulf").lower()
+
+    if domain == "prvi":
+        crs = (
+            "+proj=lcc +units=m +a=6370000.0 +b=6370000.0 +lat_1=18.1 +lat_2=18.1 "
+            "+lat_0=18.1 +lon_0=-65.91 +x_0=0 +y_0=0 +k_0=1.0 +no_defs=True"
+        )
+    elif domain in ("hi", "hawaii"):
+        crs = (
+            "+proj=lcc +lat_0=20.6 +lon_0=-157.42 +lat_1=10.0 +lat_2=30.0 "
+            "+x_0=0 +y_0=0 +R=6370000 +units=m +no_defs=True"
+        )
+    else:
+        crs = "+proj=lcc +lat_0=40 +lon_0=-97 +lat_1=30 +lat_2=60 +x_0=0 +y_0=0 +R=6370000 +units=m +no_defs=True"
 
     # Determine source URL based on meteo source
     if meteo_source == "nwm_retro":
@@ -461,55 +474,47 @@ def _build_streamflow_entry(
         )
     return entries
 
+def _stofs_uri(
+    sim: SimulationConfig,
+    download_dir: Path,
+    stofs_implementation: str = "forecast",
+) -> str:
+    """Resolve the relative URI (from download_dir) for the assembled STOFS NetCDF."""
+    from datetime import timedelta
+    from coastal_calibration.data.downloader import get_stofs_path
 
-def _stofs_uri(sim: SimulationConfig) -> str:
-    """Build the URI for the STOFS file matching this simulation.
+    end_time = sim.start_date + timedelta(hours=sim.duration_hours + 1)
+    domain = getattr(sim, "coastal_domain", "atlgulf")
 
-    The path mirrors the layout produced by
-    :func:`coastal_calibration.data.downloader.get_stofs_path`.  Using an
-    exact path instead of a recursive glob (``stofs/**/*.fields.cwl.nc``)
-    avoids picking up STOFS files from other simulations that may sit in
-    the same shared download cache.  Different STOFS versions can have
-    incompatible mesh dimensions (e.g. ``nbou``, ``node``), and xarray
-    cannot concatenate files whose unindexed dimensions differ in size.
-    """
-    from datetime import datetime as _dt
-
-    name_change_date = _dt(2023, 1, 8)
-    start = sim.start_date
-    product = "estofs" if start < name_change_date else "stofs_2d_glo"
-    date_str = start.strftime("%Y%m%d")
-    cycle_hour = (start.hour // 6) * 6
-    hour_str = f"{cycle_hour:02d}"
-    return (
-        f"{PathConfig.COASTAL_SUBDIR}/stofs/"
-        f"{product}.{date_str}/{product}.t{hour_str}z.fields.cwl.nc"
+    resolved_path = get_stofs_path(
+        start=sim.start_date,
+        output_dir=download_dir,
+        end=end_time,
+        coastal_domain=domain,
+        mode=stofs_implementation,
     )
+
+    try:
+        return str(resolved_path.relative_to(download_dir.resolve()))
+    except ValueError:
+        return str(resolved_path)
 
 
 def _build_coastal_stofs_entry(
     sim: SimulationConfig,
+    download_dir: Path,
+    stofs_implementation: str = "forecast",
 ) -> CatalogEntry:
-    """Build catalog entry for STOFS coastal water level data.
-
-    Parameters
-    ----------
-    sim : SimulationConfig
-        Simulation configuration.
-
-    Returns
-    -------
-    CatalogEntry
-        Catalog entry for STOFS data.
-    """
-    # URI points to the specific file for *this* simulation, not a
-    # recursive glob.  The shared download cache may contain STOFS
-    # files from other runs whose mesh dimensions (``node``, ``nbou``,
-    # ``nvel``) differ across STOFS versions, and xarray cannot
-    # concatenate files with incompatible unindexed dimensions.
-    uri = _stofs_uri(sim)
-
+    """Build catalog entry for STOFS coastal water level data."""
+    uri = _stofs_uri(sim, download_dir, stofs_implementation=stofs_implementation)
     temporal_extent = _get_temporal_extent(sim)
+
+    is_hindcast = stofs_implementation.lower() == "hindcast"
+    notes = (
+        "STOFS 2D Global continuous hindcast (unstructured mesh nodes)"
+        if is_hindcast
+        else "STOFS 2D Global stitched operational forecast"
+    )
 
     metadata = CatalogMetadata(
         crs=4326,
@@ -518,55 +523,60 @@ def _build_coastal_stofs_entry(
         source_url="https://noaa-gestofs-pds.s3.amazonaws.com",
         source_license="Public Domain",
         source_version="operational",
-        notes="STOFS 2D Global water level fields",
+        notes=notes,
     )
 
     data_adapter = DataAdapter(
         rename={
             "zeta": "waterlevel",
             "cwl": "waterlevel",
+            "ELEV_surface": "waterlevel",
         },
     )
 
-    # Use a dict driver to pass ``drop_variables``.  The STOFS netCDF
-    # (ADCIRC output) contains UGRID-like mesh topology variables
-    # (``adcirc_mesh``, ``element``) that cause xugrid to fail because
-    # ADCIRC uses 1-based face-node indexing while UGRID requires 0-based.
-    # We also drop the scalar ``nvel`` which clashes with the ``nvel``
-    # dimension.  Only the node coordinates (``x``, ``y``) and the water
-    # level variable (``zeta``/``cwl``) are needed.
-    #
-    # The boundary-topology variables (``nvell``, ``ibtype``, ``nbvv``,
-    # ``max_nvell``) and the bathymetry (``depth``) are also dropped
-    # because they are unused and would inflate memory for the
-    # ~12-million-node STOFS mesh.
-    driver: dict[str, Any] = {
-        "name": "geodataset_xarray",
-        "options": {
-            "drop_variables": [
-                "nvel",
-                "adcirc_mesh",
-                "element",
-                "mesh",
-                "nvell",
-                "ibtype",
-                "nbvv",
-                "max_nvell",
-                "depth",
-            ],
-        },
-    }
+    # Check on disk if the assembled file is a 2D regular grid (forecast GRIB2)
+    # vs a 1D unstructured node set (hindcast NetCDF).
+    full_path = download_dir / uri
+    is_2d_raster = False
+    if full_path.exists():
+        import xarray as xr
+
+        with xr.open_dataset(full_path) as ds:
+            vname = next((v for v in ("waterlevel", "ELEV_surface", "zeta", "cwl") if v in ds), None)
+            if vname is not None and ds[vname].ndim == 3:
+                is_2d_raster = True
+
+    if is_2d_raster:
+        data_type: DataType = "RasterDataset"
+        driver: str | dict[str, Any] = "raster_xarray"
+    else:
+        data_type = "GeoDataset"
+        driver = {
+            "name": "geodataset_xarray",
+            "options": {
+                "drop_variables": [
+                    "nvel",
+                    "adcirc_mesh",
+                    "element",
+                    "mesh",
+                    "nvell",
+                    "ibtype",
+                    "nbvv",
+                    "max_nvell",
+                    "depth",
+                ],
+            },
+        }
 
     return CatalogEntry(
         name="stofs_waterlevel",
-        data_type="GeoDataset",
+        data_type=data_type,
         driver=driver,
         uri=uri,
         metadata=metadata,
         data_adapter=data_adapter,
         version=temporal_extent[0][:10],
     )
-
 
 def _build_coastal_glofs_entry(
     sim: SimulationConfig,
@@ -690,7 +700,12 @@ def generate_data_catalog(
 
     if include_coastal:
         if effective_coastal_source == "stofs":
-            coastal_entry = _build_coastal_stofs_entry(sim)
+            stofs_impl = getattr(config.boundary, "stofs_implementation", "forecast")
+            coastal_entry = _build_coastal_stofs_entry(
+                sim,
+                download_dir=download_dir,
+                stofs_implementation=stofs_impl,
+            )
         elif effective_coastal_source == "glofs":
             coastal_entry = _build_coastal_glofs_entry(sim, glofs_model)
         elif effective_coastal_source == "harmonic":

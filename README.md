@@ -7,7 +7,7 @@
 
 ## Open source licensing info
 
-1. [TERMS](TERMS.md)
+1. [TERMS](https://github.com/noaa-owp/nwm-coastal/blob/main/TERMS.md)
 2. [LICENSE](LICENSE)
 
 
