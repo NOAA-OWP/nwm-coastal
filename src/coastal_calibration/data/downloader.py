@@ -1375,6 +1375,37 @@ def get_stofs_path(
         out_path,
     ]
 
+    # 1. Search for already assembled files on disk
+    for d in candidate_dirs:
+        if not d.exists():
+            continue
+        # Look for domain-specific assembled hindcast first
+        matches = sorted(list(d.glob(f"*{domain_key}*hindcast*.nc")))
+        if not matches:
+            # Look for any assembled hindcast for this date
+            matches = sorted(list(d.glob(f"*{date_str}*hindcast*.nc")))
+        if not matches:
+            # General fallback match
+            matches = sorted(list(d.glob("*hindcast*.nc")))
+
+        if matches:
+            # Pick the largest/most recently modified assembled file
+            matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            return matches[0]
+
+    # 2. If not yet created on disk, construct the expected path
+    if mode.lower() == "hindcast" and end is not None:
+        filename = (
+            f"stofs.{domain_key}."
+            f"{start.strftime('%Y%m%d%H')}_to_{end.strftime('%Y%m%d%H')}."
+            f"hindcast.cwl.nc"
+        )
+        return out_path / "coastal" / "stofs" / date_str / filename
+    else:
+        domain_token = STOFS_DOMAIN_GRIB_MAP.get(domain_key, "conus.east")
+        cycle_hour = (start.hour // 6) * 6
+        filename = f"{product}.t{cycle_hour:02d}z.{domain_token}.hindcast.cwl.nc"
+        return out_path / "coastal" / "stofs" / f"{product}.{date_str}" / filename
 
 def _build_glofs_urls(
     start: datetime,
